@@ -16,7 +16,7 @@
 @media(prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f5f5f8;--bg2:#fff;--bg3:#ebebf0;--border:#dcdce8;--fg:#111118;--fg2:#555566;--fg3:#9898a8;--accent:#5a4fd4;--accent2:#3f38b8;color-scheme:light}}
 :root[data-theme="light"]{--bg:#f5f5f8;--bg2:#fff;--bg3:#ebebf0;--border:#dcdce8;--fg:#111118;--fg2:#555566;--fg3:#9898a8;--accent:#5a4fd4;--accent2:#3f38b8;color-scheme:light}
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-body{font-family:var(--font-body);background:var(--bg);color:var(--fg);min-height:100vh;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:max(32px,env(safe-area-inset-bottom,0px));-webkit-font-smoothing:antialiased}
+body{font-family:var(--font-body);background:var(--bg);color:var(--fg);min-height:100vh;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-bottom:max(120px,env(safe-area-inset-bottom,0px));-webkit-font-smoothing:antialiased}
 .topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:100;display:flex;align-items:center;justify-content:space-between;padding:14px 0;background:var(--bg);border-bottom:1px solid var(--border);margin-left:calc(-1*max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1*max(16px,env(safe-area-inset-right,0px)));padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:101;background:var(--bg)}
 .logo{font-family:var(--font-head);font-size:20px;font-weight:700;color:var(--fg);letter-spacing:-0.5px}
@@ -141,7 +141,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .tab{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;border-radius:14px;font-size:11px;line-height:1.2;white-space:nowrap;flex-shrink:1;min-width:0}
 .tab .ti{font-size:18px;line-height:1}
 .scan-btns-row .btn{padding:12px 0;min-width:0}
-.scan-btns-row #analyze-btn{flex:1.3}
+.scan-btns-row .btn,.scan-btns-row #analyze-btn{flex:1 1 0;width:auto;min-width:0}
 .rate-row{margin:14px 0 20px}
 .rate-row button{font-size:12px;padding:10px 2px;white-space:nowrap}
 .rv-item .rate-row button{font-size:11px;padding:6px 1px}
@@ -157,6 +157,22 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .scan-btns-row .btn-primary{border-color:var(--accent);color:var(--accent)}
 .scan-btns-row #analyze-btn:disabled{opacity:.35;border-color:var(--border);color:var(--fg3);cursor:not-allowed}
 .scan-btns-row #analyze-btn:not(:disabled){background:var(--accent);color:#fff}
+
+.scan-area{background:transparent;border:1px solid var(--border);border-radius:24px;gap:14px}
+#preview-img{border-radius:24px}
+.scan-overlay{border-radius:24px}
+.scan-placeholder{gap:14px}
+.scan-placeholder .icon{display:flex;color:var(--fg3);opacity:.8}
+.scan-placeholder p{font-size:13px;letter-spacing:.2px}
+.rate-row{gap:10px}
+.rate-row button{background:transparent;border:1.5px solid var(--border);color:var(--fg2);display:flex;align-items:center;justify-content:center;gap:7px;font-size:13px;padding:11px 2px}
+.rate-row button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.rate-row button[data-r="correct"]{--c:#34c774}
+.rate-row button[data-r="partly"]{--c:#f5a623}
+.rate-row button[data-r="wrong"]{--c:#e5484d}
+.rate-row button.on{color:var(--fg)}
+.rv-item .rate-row button{font-size:11px;gap:5px;padding:7px 1px}
+.rv-item .rate-row button::before{width:6px;height:6px}
 </style>
 </head>
 <body>
@@ -186,7 +202,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   <div class="scan-area" id="scan-area">
     <img id="preview-img" alt="Food preview">
     <div class="scan-placeholder" id="scan-placeholder">
-      <div class="icon">🍽️</div>
+      <div class="icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width:46px;height:46px;stroke-width:1.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>
       <p>Take a photo of your food</p>
     </div>
     <div class="scan-overlay" id="scanning-overlay" style="display:none">
@@ -248,7 +264,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <div class="rate-hint">Was this scan accurate? (saved for review)</div>
     <div class="rate-row" id="rate-row">
       <button data-r="correct">Correct</button>
-      <button data-r="partly">Partly wrong</button>
+      <button data-r="partly">Almost</button>
       <button data-r="wrong">Wrong</button>
     </div>
     <div class="log-btn-row">
@@ -519,11 +535,11 @@ document.querySelectorAll('#rate-row button').forEach(b=>b.addEventListener('cli
   if(!currentScanId){showToast('⏳ Saving… try again');return}
   if(await setRating(currentScanId,b.dataset.r)){resetRatingUI();b.classList.add('on');showToast('Saved for review')}
 }));
-const RLAB={correct:'Correct',partly:'Partly wrong',wrong:'Wrong'};
+const RLAB={correct:'Correct',partly:'Almost',wrong:'Wrong'};
 function pct(n,d){return d?Math.round(n*100/d)+'%':'–'}
 function statsHtml(list){
   const rated=list.filter(x=>x.rating),c=rated.filter(x=>x.rating==='correct').length,p=rated.filter(x=>x.rating==='partly').length,w=rated.filter(x=>x.rating==='wrong').length;
-  return '<div class="rv-stat"><b>'+list.length+'</b><span>scans ('+rated.length+' rated)</span></div><div class="rv-stat"><b>'+pct(c,rated.length)+'</b><span>✅ correct ('+c+')</span></div><div class="rv-stat"><b>'+pct(p,rated.length)+'</b><span>🟡 partly ('+p+')</span></div><div class="rv-stat" style="grid-column:span 3"><b>'+pct(w,rated.length)+'</b><span>❌ wrong ('+w+')</span></div>';
+  return '<div class="rv-stat"><b>'+list.length+'</b><span>scans ('+rated.length+' rated)</span></div><div class="rv-stat"><b>'+pct(c,rated.length)+'</b><span>Correct ('+c+')</span></div><div class="rv-stat"><b>'+pct(p,rated.length)+'</b><span>Almost ('+p+')</span></div><div class="rv-stat" style="grid-column:span 3"><b>'+pct(w,rated.length)+'</b><span>Wrong ('+w+')</span></div>';
 }
 async function renderReview(){
   let all=[];try{all=await dbAll()}catch(e){}
