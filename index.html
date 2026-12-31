@@ -185,6 +185,21 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .scan-overlay{background:rgba(0,0,0,.14)!important;overflow:hidden}
 .scan-line{position:absolute;left:0;right:0;top:6%;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 22px 5px var(--accent);animation:sweep 1.7s ease-in-out infinite alternate}
 @keyframes sweep{from{top:6%}to{top:94%}}
+.scan-grid{position:absolute;inset:0;background-image:radial-gradient(circle,rgba(160,150,255,.85) 1.2px,transparent 1.6px);background-size:18px 18px;-webkit-mask-image:linear-gradient(180deg,transparent,#000 40%,transparent 60%);mask-image:linear-gradient(180deg,transparent,#000 40%,transparent 60%);-webkit-mask-size:100% 300%;mask-size:100% 300%;animation:gridwave 2.4s ease-in-out infinite;opacity:.9}
+@keyframes gridwave{0%{-webkit-mask-position:0 100%;mask-position:0 100%}100%{-webkit-mask-position:0 0;mask-position:0 0}}
+.scan-line{background:linear-gradient(90deg,transparent,#7c6ef5,#4aa8ff,transparent)!important;box-shadow:0 0 24px 6px rgba(124,110,245,.8)!important;animation:sweep 1.9s ease-in-out infinite alternate,hue 3s linear infinite alternate!important}
+@keyframes hue{from{filter:hue-rotate(0)}to{filter:hue-rotate(-50deg)}}
+.cb{position:absolute;width:26px;height:26px;border:3px solid #8f84ff;animation:brk 1.6s ease-in-out infinite alternate,hue 3s linear infinite alternate;filter:drop-shadow(0 0 6px rgba(124,110,245,.9))}
+.cb.tl{top:14px;left:14px;border-right:0;border-bottom:0;border-radius:8px 0 0 0}
+.cb.tr{top:14px;right:14px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.cb.bl{bottom:14px;left:14px;border-right:0;border-top:0;border-radius:0 0 0 8px}
+.cb.br{bottom:14px;right:14px;border-left:0;border-top:0;border-radius:0 0 8px 0}
+@keyframes brk{from{transform:translate(0,0)}to{transform:translate(var(--bx,18px),var(--by,18px))}}
+.cb.tr{--bx:-18px}.cb.bl{--by:-18px}.cb.br{--bx:-18px;--by:-18px}
+#rate-row.nudge{animation:nudge .4s}
+@keyframes nudge{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+#log-btn:disabled{opacity:.45}
+
 .status-bar.loading{background:transparent;border-color:transparent;justify-content:center;font-size:15px}
 </style>
 </head>
@@ -219,7 +234,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
       <p>Take a photo of your food</p>
     </div>
     <div class="scan-overlay" id="scanning-overlay" style="display:none">
-      <div class="scan-line"></div>
+      <div class="scan-grid"></div><div class="scan-line"></div><i class="cb tl"></i><i class="cb tr"></i><i class="cb bl"></i><i class="cb br"></i>
     </div>
   </div>
 
@@ -282,7 +297,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
       <button data-r="wrong">Wrong</button>
     </div>
     <div class="log-btn-row">
-      <button class="btn btn-primary" id="log-btn">✓ Log Meal</button>
+      <button class="btn btn-primary" id="log-btn" disabled>✓ Log Meal</button>
       <button class="btn btn-secondary" id="discard-btn">✗ Discard</button>
     </div>
   </div>
@@ -486,6 +501,7 @@ function setBar(name,val,max,unit){document.getElementById('bar-'+name).style.wi
 function hideResult(){document.getElementById('result-card').classList.remove('show')}
 document.getElementById('log-btn').addEventListener('click',()=>{
   if(!currentResult)return;
+  if(!document.querySelector('#rate-row button.on')){showToast('Please rate this scan first');const rr=document.getElementById('rate-row');rr.classList.remove('nudge');void rr.offsetWidth;rr.classList.add('nudge');return}
   const entries=getTodayLog();
   entries.push({id:Date.now(),time:new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),title:currentResult.dishes.map(d=>d.name).join(' + '),calories:currentResult.total.calories,protein_g:currentResult.total.protein_g,carbs_g:currentResult.total.carbs_g,fat_g:currentResult.total.fat_g});
   saveTodayLog(entries);hideResult();capturedImageBase64=null;
@@ -543,13 +559,13 @@ async function recordScan(parsed,ctx){
     currentScanId=rec.id;await dbPut(rec);
   }catch(e){showToast('⚠️ Could not save scan record')}
 }
-function resetRatingUI(){document.querySelectorAll('#rate-row button').forEach(b=>b.classList.remove('on'))}
+function resetRatingUI(){document.querySelectorAll('#rate-row button').forEach(b=>b.classList.remove('on'));document.getElementById('log-btn').disabled=true}
 async function setRating(id,r){
   const rec=await dbGet(id);if(!rec)return false;rec.rating=r;await dbPut(rec);return true;
 }
 document.querySelectorAll('#rate-row button').forEach(b=>b.addEventListener('click',async()=>{
   if(!currentScanId){showToast('⏳ Saving… try again');return}
-  if(await setRating(currentScanId,b.dataset.r)){resetRatingUI();b.classList.add('on');showToast('Saved for review')}
+  if(await setRating(currentScanId,b.dataset.r)){resetRatingUI();b.classList.add('on');document.getElementById('log-btn').disabled=false;showToast('Saved for review')}
 }));
 const RLAB={correct:'Correct',partly:'Almost',wrong:'Wrong'};
 function pct(n,d){return d?Math.round(n*100/d)+'%':'–'}
