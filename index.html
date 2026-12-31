@@ -185,8 +185,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .scan-overlay{background:rgba(0,0,0,.14)!important;overflow:hidden}
 .scan-line{position:absolute;left:0;right:0;top:6%;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 22px 5px var(--accent);animation:sweep 1.7s ease-in-out infinite alternate}
 @keyframes sweep{from{top:6%}to{top:94%}}
-.scan-grid{position:absolute;inset:0;background-image:radial-gradient(circle,rgba(160,150,255,.85) 1.2px,transparent 1.6px);background-size:18px 18px;-webkit-mask-image:linear-gradient(180deg,transparent,#000 40%,transparent 60%);mask-image:linear-gradient(180deg,transparent,#000 40%,transparent 60%);-webkit-mask-size:100% 300%;mask-size:100% 300%;animation:gridwave 2.4s ease-in-out infinite;opacity:.9}
-@keyframes gridwave{0%{-webkit-mask-position:0 100%;mask-position:0 100%}100%{-webkit-mask-position:0 0;mask-position:0 0}}
+.scan-grid{position:absolute;inset:0;background-image:radial-gradient(circle,rgba(190,180,255,.95) 1.6px,transparent 2.2px);background-size:16px 16px;animation:dotpulse 1.4s ease-in-out infinite}
+@keyframes dotpulse{0%,100%{opacity:.15}50%{opacity:.85}}
+#scanning-overlay{box-shadow:inset 0 0 0 3px rgba(110,140,255,.9),inset 0 0 40px 6px rgba(124,110,245,.65);animation:framepulse 1.4s ease-in-out infinite alternate}
+@keyframes framepulse{from{box-shadow:inset 0 0 0 2px rgba(110,140,255,.6),inset 0 0 24px 2px rgba(124,110,245,.4)}to{box-shadow:inset 0 0 0 3px rgba(80,170,255,1),inset 0 0 50px 10px rgba(124,110,245,.8)}}
 .scan-line{background:linear-gradient(90deg,transparent,#7c6ef5,#4aa8ff,transparent)!important;box-shadow:0 0 24px 6px rgba(124,110,245,.8)!important;animation:sweep 1.9s ease-in-out infinite alternate,hue 3s linear infinite alternate!important}
 @keyframes hue{from{filter:hue-rotate(0)}to{filter:hue-rotate(-50deg)}}
 .cb{position:absolute;width:26px;height:26px;border:3px solid #8f84ff;animation:brk 1.6s ease-in-out infinite alternate,hue 3s linear infinite alternate;filter:drop-shadow(0 0 6px rgba(124,110,245,.9))}
@@ -432,7 +434,7 @@ Response format:
 {"cuisine":"Indian","dishes":[{"name":"Toor Dal","portion_g":180,"portion_desc":"1 katori","calories":185,"protein_g":11,"carbs_g":28,"fat_g":4,"fibre_g":6}],"total":{"calories":450,"protein_g":18,"carbs_g":62,"fat_g":8,"fibre_g":9,"iron_mg":4.2,"calcium_mg":85,"vitamin_c_mg":12,"b12_mcg":0.4,"vitamin_d_mcg":0},"confidence":92,"disambiguation":null}
 
 If ambiguous: "disambiguation":{"question":"Which dal?","options":["Toor Dal","Chana Dal","Masoor Dal"]}
-Rules: Dish names must be the plain common name only, with no brackets, brand notes or commentary. Set "cuisine" to a short label such as Indian, Italian, American, Chinese, Mexican, Japanese or Mixed. Respond in English only (all names and descriptions in English, no Hindi or Devanagari). Use ICMR IFCT 2017 values for Indian food and USDA values for other food. Estimate portions visually. confidence 0-100. Valid JSON only.`;
+If the image does not contain food or drink, respond ONLY with {"not_food":true}. Rules: Dish names must be the plain common name only, with no brackets, brand notes or commentary. Set "cuisine" to a short label such as Indian, Italian, American, Chinese, Mexican, Japanese or Mixed. Respond in English only (all names and descriptions in English, no Hindi or Devanagari). Use ICMR IFCT 2017 values for Indian food and USDA values for other food. Estimate portions visually. confidence 0-100. Valid JSON only.`;
   try{
     const resp=await fetch('https://api.anthropic.com/v1/messages',{
       method:'POST',
@@ -451,6 +453,7 @@ Rules: Dish names must be the plain common name only, with no brackets, brand no
     document.getElementById('scanning-overlay').style.display='none';
     document.getElementById('analyze-btn').disabled=false;
     hideStatus();
+    if(parsed.not_food||!parsed.dishes||!parsed.dishes.length){showStatus('error','Not food — please photograph a meal or snack');return}
     if(parsed.disambiguation&&!overrideContext){showDisambig(parsed.disambiguation)}
     else{currentResult=parsed;showResult(parsed);recordScan(parsed,overrideContext)}
   }catch(e){
