@@ -244,7 +244,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     </div>
     <div class="setting-row">
       <div><div class="setting-label">Model</div><div class="setting-sub">Food recognition AI</div></div>
-      <div class="setting-value">claude-opus-4-5</div>
+      <div class="setting-value">claude-sonnet-5-5</div>
     </div>
     <button class="btn btn-secondary" id="clear-log-btn" style="margin-top:16px">🗑️ Clear Today's Log</button>
   </div>
@@ -325,7 +325,7 @@ Rules: Use ICMR IFCT 2017 values. Estimate portions visually. confidence 0-100. 
     const resp=await fetch('https://api.anthropic.com/v1/messages',{
       method:'POST',
       headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:'claude-opus-4-5',max_tokens:1024,system:systemPrompt,messages:[{role:'user',content:[
+      body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:1024,system:systemPrompt,messages:[{role:'user',content:[
         {type:'image',source:{type:'base64',media_type:capturedImageMimeType,data:capturedImageBase64}},
         {type:'text',text:'What Indian food is in this image? Give complete nutrition breakdown.'+contextNote}
       ]}]})
