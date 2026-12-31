@@ -121,7 +121,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .divider{height:1px;background:var(--border);margin:16px 0}
 .small{font-size:12px;color:var(--fg2)}
 
-.tabs{overflow-x:auto}.tab{white-space:nowrap}
+
 .rate-row{display:flex;gap:8px;margin:14px 0 4px}
 .rate-row button{flex:1;padding:10px 4px;border-radius:12px;border:2px solid transparent;background:var(--bg3);color:var(--fg);font-size:13px;font-weight:600;touch-action:manipulation}
 .rate-row button.on[data-r="correct"]{border-color:#34c774;background:rgba(52,199,116,.18)}
@@ -136,6 +136,16 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .rv-item .rv-t{font-weight:600;font-size:14px}.rv-item .rv-m{font-size:12px;color:var(--fg3);margin:2px 0 6px}
 .rv-item .rate-row{margin:0}.rv-item .rate-row button{padding:6px 2px;font-size:12px}
 .rv-actions{display:flex;gap:8px;margin-top:10px}
+
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;overflow:visible}
+.tab{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;border-radius:14px;font-size:11px;line-height:1.2;white-space:nowrap;flex-shrink:1;min-width:0}
+.tab .ti{font-size:18px;line-height:1}
+.scan-btns-row .btn{padding:12px 0;min-width:0}
+.scan-btns-row #analyze-btn{flex:1.3}
+.rate-row{margin:14px 0 20px}
+.rate-row button{font-size:12px;padding:10px 2px;white-space:nowrap}
+.rv-item .rate-row button{font-size:11px;padding:6px 1px}
+#discard-btn{background:rgba(229,72,77,.12);color:#e5484d;border:1px solid rgba(229,72,77,.35)}
 </style>
 </head>
 <body>
@@ -143,10 +153,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   <div class="logo">n<span>Track</span></div>
 </div>
 <div class="tabs">
-  <button class="tab active" data-tab="scan">📷 Scan</button>
-  <button class="tab" data-tab="log">📋 Today</button>
-  <button class="tab" data-tab="review">🔎 Review</button>
-  <button class="tab" data-tab="settings">⚙️ Settings</button>
+  <button class="tab active" data-tab="scan" aria-label="Scan"><span class="ti">📷</span><span>Scan</span></button>
+  <button class="tab" data-tab="log" aria-label="Today"><span class="ti">📋</span><span>Today</span></button>
+  <button class="tab" data-tab="review" aria-label="Review"><span class="ti">🔎</span><span>Review</span></button>
+  <button class="tab" data-tab="settings" aria-label="Settings"><span class="ti">⚙️</span><span>Settings</span></button>
 </div>
 
 <!-- SCAN TAB -->
@@ -175,16 +185,16 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 
   <div class="scan-btns">
     <div class="scan-btns-row">
-      <label class="btn btn-primary" style="position:relative;overflow:hidden;cursor:pointer">
-        📷 Camera
+      <label class="btn btn-primary" aria-label="Camera" style="position:relative;overflow:hidden;cursor:pointer">
+        <span style="font-size:22px">📷</span>
         <input type="file" accept="image/*" capture="environment" id="camera-file" onchange="handleImageFile(event)" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer">
       </label>
-      <label class="btn btn-secondary" style="position:relative;overflow:hidden;cursor:pointer">
-        🖼️ Gallery
+      <label class="btn btn-secondary" aria-label="Gallery" style="position:relative;overflow:hidden;cursor:pointer">
+        <span style="font-size:22px">🖼️</span>
         <input type="file" accept="image/*" id="file-input" onchange="handleImageFile(event)" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer">
       </label>
+      <button class="btn btn-primary" id="analyze-btn" aria-label="Scan food" style="display:none;font-size:22px">🔍</button>
     </div>
-    <button class="btn btn-primary" id="analyze-btn" style="display:none">🔍 Scan Food</button>
   </div>
 
   <div class="status-bar" id="status-bar">
@@ -226,9 +236,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <div class="dish-list" id="dish-list"></div>
     <div class="rate-hint">Was this scan accurate? (saved for review)</div>
     <div class="rate-row" id="rate-row">
-      <button data-r="correct">✅ Correct</button>
-      <button data-r="partly">🟡 Partly wrong</button>
-      <button data-r="wrong">❌ Wrong</button>
+      <button data-r="correct">Correct</button>
+      <button data-r="partly">Partly wrong</button>
+      <button data-r="wrong">Wrong</button>
     </div>
     <div class="log-btn-row">
       <button class="btn btn-primary" id="log-btn">✓ Log Meal</button>
@@ -346,7 +356,7 @@ function handleImageFile(e){
     img.src=full;img.style.display='block';
     document.getElementById('scan-placeholder').style.display='none';
     document.getElementById('analyze-btn').style.display='flex';
-    document.getElementById('analyze-btn').onclick=analyzeFood;
+    document.getElementById('analyze-btn').onclick=()=>analyzeFood();
     hideResult();hideDisambig();hideStatus();
   };
   reader.readAsDataURL(file);e.target.value='';
@@ -498,7 +508,7 @@ document.querySelectorAll('#rate-row button').forEach(b=>b.addEventListener('cli
   if(!currentScanId){showToast('⏳ Saving… try again');return}
   if(await setRating(currentScanId,b.dataset.r)){resetRatingUI();b.classList.add('on');showToast('Saved for review')}
 }));
-const RLAB={correct:'✅ Correct',partly:'🟡 Partly wrong',wrong:'❌ Wrong'};
+const RLAB={correct:'Correct',partly:'Partly wrong',wrong:'Wrong'};
 function pct(n,d){return d?Math.round(n*100/d)+'%':'–'}
 function statsHtml(list){
   const rated=list.filter(x=>x.rating),c=rated.filter(x=>x.rating==='correct').length,p=rated.filter(x=>x.rating==='partly').length,w=rated.filter(x=>x.rating==='wrong').length;
