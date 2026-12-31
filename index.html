@@ -115,6 +115,22 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .divider{height:1px;background:var(--border);margin:16px 0}
 .small{font-size:12px;color:var(--fg2)}
+
+.tabs{overflow-x:auto}.tab{white-space:nowrap}
+.rate-row{display:flex;gap:8px;margin:14px 0 4px}
+.rate-row button{flex:1;padding:10px 4px;border-radius:12px;border:2px solid transparent;background:var(--bg3);color:var(--fg);font-size:13px;font-weight:600;touch-action:manipulation}
+.rate-row button.on[data-r="correct"]{border-color:#34c774;background:rgba(52,199,116,.18)}
+.rate-row button.on[data-r="partly"]{border-color:#f5a623;background:rgba(245,166,35,.18)}
+.rate-row button.on[data-r="wrong"]{border-color:#e5484d;background:rgba(229,72,77,.18)}
+.rate-hint{font-size:12px;color:var(--fg3);margin-bottom:4px}
+.rv-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.rv-stat{background:var(--bg3);border-radius:12px;padding:10px 6px;text-align:center}
+.rv-stat b{display:block;font-size:20px}.rv-stat span{font-size:11px;color:var(--fg3)}
+.rv-item{display:flex;gap:10px;margin-top:12px}
+.rv-item img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none}
+.rv-item .rv-t{font-weight:600;font-size:14px}.rv-item .rv-m{font-size:12px;color:var(--fg3);margin:2px 0 6px}
+.rv-item .rate-row{margin:0}.rv-item .rate-row button{padding:6px 2px;font-size:12px}
+.rv-actions{display:flex;gap:8px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -124,6 +140,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 <div class="tabs">
   <button class="tab active" data-tab="scan">📷 Scan</button>
   <button class="tab" data-tab="log">📋 Today</button>
+  <button class="tab" data-tab="review">🔎 Review</button>
   <button class="tab" data-tab="settings">⚙️ Settings</button>
 </div>
 
@@ -202,6 +219,12 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <div class="divider"></div>
     <div class="section-label" style="margin-top:0">Dishes detected</div>
     <div class="dish-list" id="dish-list"></div>
+    <div class="rate-hint">Was this scan accurate? (saved for review)</div>
+    <div class="rate-row" id="rate-row">
+      <button data-r="correct">✅ Correct</button>
+      <button data-r="partly">🟡 Partly wrong</button>
+      <button data-r="wrong">❌ Wrong</button>
+    </div>
     <div class="log-btn-row">
       <button class="btn btn-primary" id="log-btn">✓ Log Meal</button>
       <button class="btn btn-secondary" id="discard-btn">✗ Discard</button>
@@ -222,6 +245,23 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
   <div id="log-entries-container">
     <div class="log-empty">No meals logged yet.<br>Go to Scan tab and take a photo.</div>
   </div>
+</div>
+
+<!-- REVIEW TAB -->
+<div class="view" id="tab-review">
+  <div class="setup-card">
+    <h2>📊 Scan accuracy</h2>
+    <div class="small" id="rv-range-note">Every scan is saved automatically with its photo and numbers.</div>
+    <div class="section-label">Last 7 days</div>
+    <div class="rv-stats" id="rv-week"></div>
+    <div class="section-label">All time</div>
+    <div class="rv-stats" id="rv-all"></div>
+    <div class="rv-actions">
+      <button class="btn btn-secondary" id="export-json-btn">📤 Export (with photos)</button>
+      <button class="btn btn-secondary" id="export-csv-btn">📄 Export CSV</button>
+    </div>
+  </div>
+  <div id="rv-list"></div>
 </div>
 
 <!-- SETTINGS TAB -->
@@ -275,6 +315,7 @@ document.querySelectorAll('.tab').forEach(tab=>{
     tab.classList.add('active');
     document.getElementById('tab-'+tab.dataset.tab).classList.add('active');
     if(tab.dataset.tab==='log')renderLog();
+    if(tab.dataset.tab==='review')renderReview();
   });
 });
 document.getElementById('save-key-btn').addEventListener('click',()=>{
@@ -317,10 +358,10 @@ async function analyzeFood(overrideContext){
   const systemPrompt=`You are a precise Indian food nutrition analyzer. Analyze the food image and respond ONLY with valid JSON — no markdown, no explanation.
 
 Response format:
-{"dishes":[{"name":"Toor Dal","hindi":"तूर दाल","portion_g":180,"portion_desc":"1 katori","calories":185,"protein_g":11,"carbs_g":28,"fat_g":4,"fibre_g":6}],"total":{"calories":450,"protein_g":18,"carbs_g":62,"fat_g":8,"fibre_g":9,"iron_mg":4.2,"calcium_mg":85,"vitamin_c_mg":12,"b12_mcg":0.4,"vitamin_d_mcg":0},"confidence":92,"disambiguation":null}
+{"dishes":[{"name":"Toor Dal","portion_g":180,"portion_desc":"1 katori","calories":185,"protein_g":11,"carbs_g":28,"fat_g":4,"fibre_g":6}],"total":{"calories":450,"protein_g":18,"carbs_g":62,"fat_g":8,"fibre_g":9,"iron_mg":4.2,"calcium_mg":85,"vitamin_c_mg":12,"b12_mcg":0.4,"vitamin_d_mcg":0},"confidence":92,"disambiguation":null}
 
 If ambiguous: "disambiguation":{"question":"Which dal?","options":["Toor Dal","Chana Dal","Masoor Dal"]}
-Rules: Use ICMR IFCT 2017 values. Estimate portions visually. confidence 0-100. Valid JSON only.`;
+Rules: Respond in English only (all names and descriptions in English, no Hindi or Devanagari). Use ICMR IFCT 2017 values. Estimate portions visually. confidence 0-100. Valid JSON only.`;
   try{
     const resp=await fetch('https://api.anthropic.com/v1/messages',{
       method:'POST',
@@ -340,7 +381,7 @@ Rules: Use ICMR IFCT 2017 values. Estimate portions visually. confidence 0-100. 
     document.getElementById('analyze-btn').disabled=false;
     hideStatus();
     if(parsed.disambiguation&&!overrideContext){showDisambig(parsed.disambiguation)}
-    else{currentResult=parsed;showResult(parsed)}
+    else{currentResult=parsed;showResult(parsed);recordScan(parsed,overrideContext)}
   }catch(e){
     document.getElementById('scanning-overlay').style.display='none';
     document.getElementById('analyze-btn').disabled=false;
@@ -360,7 +401,7 @@ function showDisambig(d){
 function hideDisambig(){document.getElementById('disambig-card').classList.remove('show')}
 function showResult(data){
   currentResult=data;const t=data.total;
-  document.getElementById('result-title').textContent=data.dishes.map(d=>d.hindi||d.name).join(' + ');
+  document.getElementById('result-title').textContent=data.dishes.map(d=>d.name).join(' + ');
   const conf=data.confidence||0;
   const confEl=document.getElementById('result-confidence');
   confEl.textContent=conf+'% sure';
@@ -379,17 +420,17 @@ function showResult(data){
   const list=document.getElementById('dish-list');list.innerHTML='';
   data.dishes.forEach(d=>{
     const item=document.createElement('div');item.className='dish-item';
-    item.innerHTML='<div><div class="dish-name">'+(d.hindi||d.name)+(d.hindi?' <span style="color:var(--fg3);font-size:12px">'+d.name+'</span>':'')+'</div><div class="dish-portion">'+(d.portion_desc||d.portion_g+'g')+'</div></div><div class="dish-cal">'+Math.round(d.calories)+' <small style="font-size:10px;color:var(--fg3)">kcal</small></div>';
+    item.innerHTML='<div><div class="dish-name">'+(d.name)+'</div><div class="dish-portion">'+(d.portion_desc||d.portion_g+'g')+'</div></div><div class="dish-cal">'+Math.round(d.calories)+' <small style="font-size:10px;color:var(--fg3)">kcal</small></div>';
     list.appendChild(item);
   });
-  document.getElementById('result-card').classList.add('show');
+  document.getElementById('result-card').classList.add('show');resetRatingUI();
 }
 function setBar(name,val,max,unit){document.getElementById('bar-'+name).style.width=Math.min((val||0)/max*100,100)+'%';document.getElementById('val-'+name).textContent=Math.round(val||0)+unit}
 function hideResult(){document.getElementById('result-card').classList.remove('show')}
 document.getElementById('log-btn').addEventListener('click',()=>{
   if(!currentResult)return;
   const entries=getTodayLog();
-  entries.push({id:Date.now(),time:new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),title:currentResult.dishes.map(d=>d.hindi||d.name).join(' + '),calories:currentResult.total.calories,protein_g:currentResult.total.protein_g,carbs_g:currentResult.total.carbs_g,fat_g:currentResult.total.fat_g});
+  entries.push({id:Date.now(),time:new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),title:currentResult.dishes.map(d=>d.name).join(' + '),calories:currentResult.total.calories,protein_g:currentResult.total.protein_g,carbs_g:currentResult.total.carbs_g,fat_g:currentResult.total.fat_g});
   saveTodayLog(entries);hideResult();capturedImageBase64=null;
   document.getElementById('preview-img').style.display='none';
   document.getElementById('scan-placeholder').style.display='flex';
@@ -429,6 +470,75 @@ function showStatus(type,text){
 }
 function hideStatus(){document.getElementById('status-bar').classList.remove('show')}
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500)}
+
+/* ---------- Scan records + review ---------- */
+let currentScanId=null;
+function dbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open('ntrack_db',1);r.onupgradeneeded=()=>r.result.createObjectStore('scans',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function dbPut(rec){const db=await dbOpen();return new Promise((res,rej)=>{const tx=db.transaction('scans','readwrite');tx.objectStore('scans').put(rec);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
+async function dbAll(){const db=await dbOpen();return new Promise((res,rej)=>{const q=db.transaction('scans').objectStore('scans').getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error)})}
+async function dbGet(id){const db=await dbOpen();return new Promise((res,rej)=>{const q=db.transaction('scans').objectStore('scans').get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
+function makeThumb(b64,mime){return new Promise(res=>{const im=new Image();im.onload=()=>{const m=900,k=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.72))};im.onerror=()=>res('');im.src='data:'+mime+';base64,'+b64})}
+async function recordScan(parsed,ctx){
+  try{
+    const image=await makeThumb(capturedImageBase64,capturedImageMimeType);
+    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,dishes:parsed.dishes||[],total:parsed.total||{},rating:null,image};
+    currentScanId=rec.id;await dbPut(rec);
+  }catch(e){showToast('⚠️ Could not save scan record')}
+}
+function resetRatingUI(){document.querySelectorAll('#rate-row button').forEach(b=>b.classList.remove('on'))}
+async function setRating(id,r){
+  const rec=await dbGet(id);if(!rec)return false;rec.rating=r;await dbPut(rec);return true;
+}
+document.querySelectorAll('#rate-row button').forEach(b=>b.addEventListener('click',async()=>{
+  if(!currentScanId){showToast('⏳ Saving… try again');return}
+  if(await setRating(currentScanId,b.dataset.r)){resetRatingUI();b.classList.add('on');showToast('Saved for review')}
+}));
+const RLAB={correct:'✅ Correct',partly:'🟡 Partly wrong',wrong:'❌ Wrong'};
+function pct(n,d){return d?Math.round(n*100/d)+'%':'–'}
+function statsHtml(list){
+  const rated=list.filter(x=>x.rating),c=rated.filter(x=>x.rating==='correct').length,p=rated.filter(x=>x.rating==='partly').length,w=rated.filter(x=>x.rating==='wrong').length;
+  return '<div class="rv-stat"><b>'+list.length+'</b><span>scans ('+rated.length+' rated)</span></div><div class="rv-stat"><b>'+pct(c,rated.length)+'</b><span>✅ correct ('+c+')</span></div><div class="rv-stat"><b>'+pct(p,rated.length)+'</b><span>🟡 partly ('+p+')</span></div><div class="rv-stat" style="grid-column:span 3"><b>'+pct(w,rated.length)+'</b><span>❌ wrong ('+w+')</span></div>';
+}
+async function renderReview(){
+  let all=[];try{all=await dbAll()}catch(e){}
+  all.sort((a,b)=>b.id-a.id);
+  const wk=Date.now()-7*86400000;
+  document.getElementById('rv-week').innerHTML=statsHtml(all.filter(x=>x.id>=wk));
+  document.getElementById('rv-all').innerHTML=statsHtml(all);
+  const box=document.getElementById('rv-list');box.innerHTML='';
+  if(!all.length){box.innerHTML='<div class="log-empty">No scans yet.</div>';return}
+  all.slice(0,60).forEach(x=>{
+    const t=x.total||{},el=document.createElement('div');el.className='setup-card rv-item';
+    const title=(x.dishes||[]).map(d=>d.name).join(' + ');
+    const when=new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    el.innerHTML='<img src="'+x.image+'" alt=""><div style="flex:1;min-width:0"><div class="rv-t"></div><div class="rv-m">'+when+' · '+(x.confidence||0)+'% sure<br>'+Math.round(t.calories||0)+' kcal · P '+Math.round(t.protein_g||0)+' · C '+Math.round(t.carbs_g||0)+' · F '+Math.round(t.fat_g||0)+'</div><div class="rate-row"></div></div>';
+    el.querySelector('.rv-t').textContent=title;
+    const row=el.querySelector('.rate-row');
+    ['correct','partly','wrong'].forEach(r=>{
+      const b=document.createElement('button');b.dataset.r=r;b.textContent=RLAB[r];if(x.rating===r)b.classList.add('on');
+      b.addEventListener('click',async()=>{await setRating(x.id,r);renderReview()});row.appendChild(b);
+    });
+    box.appendChild(el);
+  });
+}
+function shareOrDownload(name,text,type){
+  const file=new File([text],name,{type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(()=>{});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();
+}
+document.getElementById('export-json-btn').addEventListener('click',async()=>{
+  const all=(await dbAll()).sort((a,b)=>a.id-b.id);
+  if(!all.length){showToast('No scans yet');return}
+  shareOrDownload('ntrack-scans-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(all),'application/json');
+});
+document.getElementById('export-csv-btn').addEventListener('click',async()=>{
+  const all=(await dbAll()).sort((a,b)=>a.id-b.id);
+  if(!all.length){showToast('No scans yet');return}
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const rows=[['id','time','model','rating','confidence','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified'].join(',')];
+  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified].map(q).join(','))});
+  shareOrDownload('ntrack-scans-'+new Date().toISOString().slice(0,10)+'.csv',rows.join('\n'),'text/csv');
+});
 init();
 </script>
 </body>
