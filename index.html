@@ -173,6 +173,19 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .rate-row button.on{color:var(--fg)}
 .rv-item .rate-row button{font-size:11px;gap:5px;padding:7px 1px}
 .rv-item .rate-row button::before{width:6px;height:6px}
+
+.cuisine-tag{font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:var(--accent);border:1px solid var(--border);border-radius:50px;padding:3px 10px;margin:-6px 0 12px}
+.status-bar{align-items:center}
+.status-bar #status-text{display:inline-flex;align-items:center;gap:9px}
+.spark{width:20px;height:20px;fill:var(--accent);animation:sparkspin 2.4s linear infinite,sparkpulse 1.2s ease-in-out infinite}
+@keyframes sparkspin{to{transform:rotate(360deg)}}
+@keyframes sparkpulse{0%,100%{opacity:.55;scale:.85}50%{opacity:1;scale:1.1}}
+.shimmer{background:linear-gradient(90deg,var(--fg2) 0%,var(--fg2) 35%,var(--accent) 50%,var(--fg2) 65%,var(--fg2) 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;font-weight:600;letter-spacing:.3px;animation:shimmer 1.6s linear infinite}
+@keyframes shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
+.scan-overlay{background:rgba(0,0,0,.14)!important;overflow:hidden}
+.scan-line{position:absolute;left:0;right:0;top:6%;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 22px 5px var(--accent);animation:sweep 1.7s ease-in-out infinite alternate}
+@keyframes sweep{from{top:6%}to{top:94%}}
+.status-bar.loading{background:transparent;border-color:transparent;justify-content:center;font-size:15px}
 </style>
 </head>
 <body>
@@ -206,7 +219,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
       <p>Take a photo of your food</p>
     </div>
     <div class="scan-overlay" id="scanning-overlay" style="display:none">
-      <div class="scan-ring"></div>
+      <div class="scan-line"></div>
     </div>
   </div>
 
@@ -239,6 +252,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
       <div class="result-title" id="result-title"></div>
       <div class="result-confidence" id="result-confidence"></div>
     </div>
+    <div class="cuisine-tag" id="cuisine-tag" style="display:none"></div>
     <div class="macro-row">
       <div class="cal-ring">
         <svg width="100" height="100" viewBox="0 0 100 100">
@@ -394,23 +408,23 @@ async function analyzeFood(overrideContext){
   if(!capturedImageBase64){showToast('⚠️ Take a photo first');return}
   document.getElementById('analyze-btn').disabled=true;
   document.getElementById('scanning-overlay').style.display='flex';
-  showStatus('loading','Claude is analysing your food…');
+  showStatus('loading','Analyzing');
   hideResult();hideDisambig();
   const contextNote=overrideContext?'\n\nUser clarified: '+overrideContext:'';
-  const systemPrompt=`You are a precise Indian food nutrition analyzer. Analyze the food image and respond ONLY with valid JSON — no markdown, no explanation.
+  const systemPrompt=`You are a precise food nutrition analyzer covering every world cuisine. Analyze the food image and respond ONLY with valid JSON — no markdown, no explanation.
 
 Response format:
-{"dishes":[{"name":"Toor Dal","portion_g":180,"portion_desc":"1 katori","calories":185,"protein_g":11,"carbs_g":28,"fat_g":4,"fibre_g":6}],"total":{"calories":450,"protein_g":18,"carbs_g":62,"fat_g":8,"fibre_g":9,"iron_mg":4.2,"calcium_mg":85,"vitamin_c_mg":12,"b12_mcg":0.4,"vitamin_d_mcg":0},"confidence":92,"disambiguation":null}
+{"cuisine":"Indian","dishes":[{"name":"Toor Dal","portion_g":180,"portion_desc":"1 katori","calories":185,"protein_g":11,"carbs_g":28,"fat_g":4,"fibre_g":6}],"total":{"calories":450,"protein_g":18,"carbs_g":62,"fat_g":8,"fibre_g":9,"iron_mg":4.2,"calcium_mg":85,"vitamin_c_mg":12,"b12_mcg":0.4,"vitamin_d_mcg":0},"confidence":92,"disambiguation":null}
 
 If ambiguous: "disambiguation":{"question":"Which dal?","options":["Toor Dal","Chana Dal","Masoor Dal"]}
-Rules: Respond in English only (all names and descriptions in English, no Hindi or Devanagari). Use ICMR IFCT 2017 values. Estimate portions visually. confidence 0-100. Valid JSON only.`;
+Rules: Dish names must be the plain common name only, with no brackets, brand notes or commentary. Set "cuisine" to a short label such as Indian, Italian, American, Chinese, Mexican, Japanese or Mixed. Respond in English only (all names and descriptions in English, no Hindi or Devanagari). Use ICMR IFCT 2017 values for Indian food and USDA values for other food. Estimate portions visually. confidence 0-100. Valid JSON only.`;
   try{
     const resp=await fetch('https://api.anthropic.com/v1/messages',{
       method:'POST',
       headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
       body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:1024,system:systemPrompt,messages:[{role:'user',content:[
         {type:'image',source:{type:'base64',media_type:capturedImageMimeType,data:capturedImageBase64}},
-        {type:'text',text:'What Indian food is in this image? Give complete nutrition breakdown.'+contextNote}
+        {type:'text',text:'What food is in this image? Give complete nutrition breakdown.'+contextNote}
       ]}]})
     });
     if(!resp.ok){const err=await resp.json().catch(()=>({}));throw new Error(err.error?.message||'API error '+resp.status)}
@@ -444,6 +458,7 @@ function hideDisambig(){document.getElementById('disambig-card').classList.remov
 function showResult(data){
   currentResult=data;const t=data.total;
   document.getElementById('result-title').textContent=data.dishes.map(d=>d.name).join(' + ');
+  {const cz=data.cuisine||(data.dishes[0]&&data.dishes[0].cuisine)||'';const ce=document.getElementById('cuisine-tag');ce.textContent=cz;ce.style.display=cz?'inline-block':'none'}
   const conf=data.confidence||0;
   const confEl=document.getElementById('result-confidence');
   confEl.textContent=conf+'% sure';
@@ -507,8 +522,9 @@ function updateDaySummary(cal,p,c,f){
 }
 function showStatus(type,text){
   const bar=document.getElementById('status-bar');bar.className='status-bar show '+type;
-  document.getElementById('status-spinner').style.display=type==='loading'?'block':'none';
-  document.getElementById('status-text').textContent=text;
+  document.getElementById('status-spinner').style.display='none';
+  const st=document.getElementById('status-text');
+  if(type==='loading'){st.innerHTML='<svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg><span class="shimmer">'+text+'</span>'}else st.textContent=text;
 }
 function hideStatus(){document.getElementById('status-bar').classList.remove('show')}
 function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500)}
@@ -523,7 +539,7 @@ function makeThumb(b64,mime){return new Promise(res=>{const im=new Image();im.on
 async function recordScan(parsed,ctx){
   try{
     const image=await makeThumb(capturedImageBase64,capturedImageMimeType);
-    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,dishes:parsed.dishes||[],total:parsed.total||{},rating:null,image};
+    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,cuisine:parsed.cuisine||'',dishes:parsed.dishes||[],total:parsed.total||{},rating:null,image};
     currentScanId=rec.id;await dbPut(rec);
   }catch(e){showToast('⚠️ Could not save scan record')}
 }
@@ -553,7 +569,7 @@ async function renderReview(){
     const t=x.total||{},el=document.createElement('div');el.className='setup-card rv-item';
     const title=(x.dishes||[]).map(d=>d.name).join(' + ');
     const when=new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    el.innerHTML='<img src="'+x.image+'" alt=""><div style="flex:1;min-width:0"><div class="rv-t"></div><div class="rv-m">'+when+' · '+(x.confidence||0)+'% sure<br>'+Math.round(t.calories||0)+' kcal · P '+Math.round(t.protein_g||0)+' · C '+Math.round(t.carbs_g||0)+' · F '+Math.round(t.fat_g||0)+'</div><div class="rate-row"></div></div>';
+    el.innerHTML='<img src="'+x.image+'" alt=""><div style="flex:1;min-width:0"><div class="rv-t"></div><div class="rv-m">'+when+' · '+(x.cuisine?x.cuisine+' · ':'')+(x.confidence||0)+'% sure<br>'+Math.round(t.calories||0)+' kcal · P '+Math.round(t.protein_g||0)+' · C '+Math.round(t.carbs_g||0)+' · F '+Math.round(t.fat_g||0)+'</div><div class="rate-row"></div></div>';
     el.querySelector('.rv-t').textContent=title;
     const row=el.querySelector('.rate-row');
     ['correct','partly','wrong'].forEach(r=>{
@@ -577,8 +593,8 @@ document.getElementById('export-csv-btn').addEventListener('click',async()=>{
   const all=(await dbAll()).sort((a,b)=>a.id-b.id);
   if(!all.length){showToast('No scans yet');return}
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const rows=[['id','time','model','rating','confidence','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified'].join(',')];
-  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified].map(q).join(','))});
+  const rows=[['id','time','model','rating','confidence','cuisine','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified'].join(',')];
+  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,x.cuisine||'',(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified].map(q).join(','))});
   shareOrDownload('ntrack-scans-'+new Date().toISOString().slice(0,10)+'.csv',rows.join('\n'),'text/csv');
 });
 init();
