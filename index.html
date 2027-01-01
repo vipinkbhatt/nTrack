@@ -135,6 +135,14 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .rv-item img{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none}
 .rv-item .rv-t{font-weight:600;font-size:14px}.rv-item .rv-m{font-size:12px;color:var(--fg3);margin:2px 0 6px}
 .rv-item .rate-row{margin:0}.rv-item .rate-row button{padding:6px 2px;font-size:12px}
+.rv-pill{display:inline-block;font-size:12px;font-weight:600;padding:4px 12px;border-radius:50px;background:var(--bg3);color:var(--fg2)}
+.rv-pill.correct{background:#dff5e6;color:#1e7a3c}.rv-pill.partly{background:#fdeed6;color:#a8610a}.rv-pill.wrong{background:#fbe1e1;color:#b3262b}
+.tabs{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--tb,57px));z-index:99;background:var(--bg);margin-left:calc(-1*max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1*max(16px,env(safe-area-inset-right,0px)));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));margin-bottom:12px;border-bottom:1px solid var(--border)}
+.sc-ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:flex;align-items:flex-end;justify-content:center}
+.sc-card{background:var(--bg);color:var(--fg);width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+.sc-card img{width:100%;max-height:240px;object-fit:cover;border-radius:12px}
+.sc-card textarea{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:10px;padding:8px;font:inherit;background:var(--bg);color:var(--fg)}
+.sc-card .rate-row button{flex:1}
 .rv-actions{display:flex;gap:8px;margin-top:10px}
 
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;overflow:visible}
@@ -699,6 +707,37 @@ function statsHtml(list){
   const rated=list.filter(x=>x.rating),c=rated.filter(x=>x.rating==='correct').length,p=rated.filter(x=>x.rating==='partly').length,w=rated.filter(x=>x.rating==='wrong').length;
   return '<div class="rv-stat"><b>'+list.length+'</b><span>scans ('+rated.length+' rated)</span></div><div class="rv-stat"><b>'+pct(c,rated.length)+'</b><span>Correct ('+c+')</span></div><div class="rv-stat"><b>'+pct(p,rated.length)+'</b><span>Almost ('+p+')</span></div><div class="rv-stat" style="grid-column:span 3"><b>'+pct(w,rated.length)+'</b><span>Wrong ('+w+')</span></div>';
 }
+function setTb(){const t=document.querySelector('.topbar');if(t)document.documentElement.style.setProperty('--tb',t.offsetHeight+'px')}
+setTb();window.addEventListener('load',setTb);window.addEventListener('resize',setTb);
+async function openScan(id){
+  const x=await dbGet(id);if(!x)return;
+  let rating=x.rating||null,editing=false;
+  const ov=document.createElement('div');ov.className='sc-ov';
+  const card=document.createElement('div');card.className='sc-card';ov.appendChild(card);
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const render=()=>{
+    const t=x.total||{},when=new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    card.innerHTML='<img src="'+x.image+'" alt=""><div class="rv-t" style="font-size:17px;margin-top:10px">'+esc((x.dishes||[]).map(d=>d.name).join(' + '))+'</div>'
+    +'<div class="rv-m">'+when+' · '+esc(x.cuisine||'')+' · '+(x.reported?'Reported by you':(x.confidence||0)+'% sure')+'<br><b>'+Math.round(t.calories||0)+' kcal</b> · P '+Math.round(t.protein_g||0)+' · C '+Math.round(t.carbs_g||0)+' · F '+Math.round(t.fat_g||0)+' · Fibre '+Math.round(t.fibre_g||0)+'</div>'
+    +(x.dishes||[]).map(d=>'<div class="rv-note">'+esc(d.name)+': '+(d.count>0?d.count+' '+esc(d.count_unit||'pcs')+' · ':'')+d.portion_g+' '+(d.unit||'g')+' · '+Math.round(d.calories)+' kcal</div>').join('')
+    +(x.reason?'<div class="rv-note">Why: '+esc(x.reason)+'</div>':'')+(x.actual?'<div class="rv-note">Actually: '+esc(x.actual)+'</div>':'')
+    +(x.edited_at?'<div class="rv-note">Rating edited: '+new Date(x.edited_at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</div>':'')
+    +'<div class="rate-row" id="sc-rate" style="margin:10px 0"></div><textarea id="sc-note" rows="2" placeholder="Note" '+(editing?'':'disabled')+'>'+esc(x.note||'')+'</textarea>'
+    +'<div class="rv-actions" id="sc-act"></div>';
+    const rr=card.querySelector('#sc-rate');
+    ['correct','partly','wrong'].forEach(r=>{const b=document.createElement('button');b.dataset.r=r;b.textContent=RLAB[r];if(rating===r)b.classList.add('on');b.disabled=!editing;b.style.opacity=editing||rating===r?1:.5;b.addEventListener('click',()=>{rating=r;render()});rr.appendChild(b)});
+    const act=card.querySelector('#sc-act');
+    const mk=(txt,fn)=>{const b=document.createElement('button');b.className='btn-secondary';b.style.flex='1';b.textContent=txt;b.addEventListener('click',fn);act.appendChild(b)};
+    if(!editing){mk('Edit',()=>{editing=true;render()});mk('Close',()=>ov.remove())}
+    else{mk('Save',async()=>{const note=card.querySelector('#sc-note').value.trim();
+      const fresh=await dbGet(id);if(!fresh)return;
+      if((fresh.rating||null)!==rating||(fresh.note||'')!==note){fresh.rating=rating;fresh.note=note;fresh.edited_at=new Date().toISOString();await dbPut(fresh)}
+      ov.remove();showToast('Saved');renderReview()});
+      mk('Cancel',()=>{rating=x.rating||null;editing=false;render()})}
+  };
+  ov.addEventListener('click',e=>{if(e.target===ov)ov.remove()});
+  render();document.body.appendChild(ov);
+}
 async function renderReview(){
   let all=[];try{all=await dbAll()}catch(e){}
   all.sort((a,b)=>b.id-a.id);
@@ -715,10 +754,8 @@ async function renderReview(){
     el.querySelector('.rv-t').textContent=title;
     {const extra=[];if(x.actual)extra.push('Actually: '+x.actual);if(x.note)extra.push('Note: '+x.note);if(extra.length){const nd=document.createElement('div');nd.className='rv-note';nd.textContent=extra.join(' · ');el.querySelector('.rv-m').after(nd)}}
     const row=el.querySelector('.rate-row');
-    ['correct','partly','wrong'].forEach(r=>{
-      const b=document.createElement('button');b.dataset.r=r;b.textContent=RLAB[r];if(x.rating===r)b.classList.add('on');
-      b.addEventListener('click',async()=>{await setRating(x.id,r);renderReview()});row.appendChild(b);
-    });
+    const pill=document.createElement('span');pill.className='rv-pill '+(x.rating||'none');pill.textContent=x.rating?RLAB[x.rating]:'Not rated';row.replaceWith(pill);
+    el.style.cursor='pointer';el.addEventListener('click',()=>openScan(x.id));
     box.appendChild(el);
   });
 }
