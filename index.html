@@ -185,6 +185,16 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .scan-overlay{background:rgba(0,0,0,.14)!important;overflow:hidden}
 .scan-line{position:absolute;left:0;right:0;top:6%;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 22px 5px var(--accent);animation:sweep 1.7s ease-in-out infinite alternate}
 @keyframes sweep{from{top:6%}to{top:94%}}
+.reason-box{font-size:13px;line-height:1.45;color:var(--fg2);background:var(--bg3);border-radius:12px;padding:10px 12px;margin:4px 0 12px;display:none}
+.reason-box.has{display:block}
+.disambig-why{font-size:12px;color:var(--fg3);margin:-6px 0 12px;display:none}
+.disambig-why.has{display:block}
+.note-input,.other-box input{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:12px;padding:11px 12px;font-size:14px;background:var(--bg);color:var(--fg);margin:0 0 12px;font-family:inherit}
+.other-box{display:flex;gap:8px;margin-top:12px;align-items:flex-start}
+.other-box input{margin:0;flex:1}
+.other-box .btn{flex:0 0 auto;width:auto;padding:11px 18px}
+.rv-note{font-size:12px;color:var(--fg2);margin:0 0 6px}
+
 .nofood-msg{display:none;font-size:16px;line-height:1.45;color:var(--fg);margin:6px 0 16px}
 #result-card.nofood .nofood-msg{display:block}
 #result-card.nofood .macro-row,#result-card.nofood #micros-row,#result-card.nofood .divider,#result-card.nofood .section-label,#result-card.nofood #dish-list{display:none}
@@ -269,7 +279,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 
   <div class="disambig" id="disambig-card">
     <div class="disambig-q" id="disambig-question"></div>
+    <div class="disambig-why" id="disambig-why"></div>
     <div class="disambig-chips" id="disambig-chips"></div>
+    <div class="other-box" id="other-box" style="display:none"><input type="text" id="other-input" list="food-names" placeholder="Type what it is" autocomplete="off" autocapitalize="words"><button class="btn btn-primary" id="other-go">Go</button></div>
+    <datalist id="food-names"></datalist>
   </div>
 
   <div class="result-card" id="result-card">
@@ -301,12 +314,14 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <div class="divider"></div>
     <div class="section-label" style="margin-top:0">Dishes detected</div>
     <div class="dish-list" id="dish-list"></div>
+    <div class="reason-box" id="reason-box"></div>
     <div class="rate-hint">Was this scan accurate? (saved for review)</div>
     <div class="rate-row" id="rate-row">
       <button data-r="correct">Correct</button>
       <button data-r="partly">Almost</button>
       <button data-r="wrong">Wrong</button>
     </div>
+    <input type="text" id="rate-note" class="note-input" placeholder="What was it actually, or what went wrong? (optional)" maxlength="200" style="display:none">
     <div class="log-btn-row">
       <button class="btn btn-primary" id="log-btn" disabled>✓ <span id="log-lbl">Log Meal</span></button>
       <button class="btn btn-secondary" id="discard-btn">✗ Discard</button>
@@ -429,6 +444,7 @@ function handleImageFile(e){
   reader.readAsDataURL(file);e.target.value='';
 }
 async function analyzeFood(overrideContext){
+  if(!overrideContext){clarifyMode=null;clarifyText=''}
   const key=getApiKey();
   if(!key){document.getElementById('api-setup').style.display='block';showToast('⚠️ Enter API key first');return}
   if(!capturedImageBase64){showToast('⚠️ Take a photo first');return}
@@ -442,7 +458,7 @@ async function analyzeFood(overrideContext){
 Response format:
 {"cuisine":"Indian","dishes":[{"name":"Toor Dal","portion_g":180,"portion_desc":"1 katori","calories":185,"protein_g":11,"carbs_g":28,"fat_g":4,"fibre_g":6}],"total":{"calories":450,"protein_g":18,"carbs_g":62,"fat_g":8,"fibre_g":9,"iron_mg":4.2,"calcium_mg":85,"vitamin_c_mg":12,"b12_mcg":0.4,"vitamin_d_mcg":0},"confidence":92,"disambiguation":null}
 
-If ambiguous: "disambiguation":{"question":"Which dal?","options":["Toor Dal","Chana Dal","Masoor Dal"]}
+Always include "reason": one or two short sentences on what you see and why you chose this. If ambiguous: "disambiguation":{"question":"Which dal?","why":"one short sentence on what made you unsure","options":["Toor Dal","Chana Dal","Masoor Dal"]}. For a small or nearly empty cup, include Espresso and Black Coffee among the options.
 If the image does not contain food or drink, respond ONLY with {"not_food":true}. Rules: Dish names must be the plain common name only, with no brackets, brand notes or commentary. Set "cuisine" to a short label such as Indian, Italian, American, Chinese, Mexican, Japanese or Mixed. Respond in English only (all names and descriptions in English, no Hindi or Devanagari). Use ICMR IFCT 2017 values for Indian food and USDA values for other food. Estimate portions visually. confidence 0-100. Valid JSON only.`;
   try{
     const resp=await fetch('https://api.anthropic.com/v1/messages',{
@@ -471,16 +487,34 @@ If the image does not contain food or drink, respond ONLY with {"not_food":true}
     showStatus('error','❌ '+(e.message||'Network error'));
   }
 }
+let clarifyMode=null,clarifyText='';
+const COMMON_FOODS=['Espresso','Black Coffee','Filter Coffee','Cappuccino','Latte','Americano','Cold Coffee','Masala Chai','Green Tea','Lemon Tea','Lassi','Buttermilk','Coconut Water','Fresh Juice','Roti','Paratha','Naan','Rice','Jeera Rice','Biryani','Dal Tadka','Dal Makhani','Rajma','Chole','Paneer Butter Masala','Palak Paneer','Aloo Gobi','Bhindi','Sambar','Idli','Dosa','Upma','Poha','Khichdi','Raita','Curd','Salad','Pasta','Pizza','Burger','Sandwich','Fries','Noodles','Fried Rice','Momos','Samosa','Pakora','Omelette','Boiled Egg','Oatmeal','Cornflakes','Banana','Apple','Mango','Cookie','Cake','Ice Cream','Gulab Jamun'];
+async function fillFoodNames(){
+  const set=new Set(COMMON_FOODS);
+  try{(await dbAll()).forEach(x=>{(x.dishes||[]).forEach(d=>d.name&&set.add(d.name));if(x.actual)set.add(x.actual)})}catch(e){}
+  document.getElementById('food-names').innerHTML=[...set].sort().map(n=>'<option value="'+n.replace(/"/g,'&quot;')+'">').join('');
+}
 function showDisambig(d){
   document.getElementById('disambig-question').textContent=d.question;
+  const w=document.getElementById('disambig-why');w.textContent=d.why||'';w.classList.toggle('has',!!d.why);
   const chips=document.getElementById('disambig-chips');chips.innerHTML='';
+  document.getElementById('other-box').style.display='none';
   d.options.forEach(opt=>{
     const chip=document.createElement('button');chip.className='disambig-chip';chip.textContent=opt;
-    chip.addEventListener('click',()=>{hideDisambig();analyzeFood('It is '+opt)});
+    chip.addEventListener('click',()=>{clarifyMode='option';clarifyText=opt;hideDisambig();analyzeFood('It is '+opt)});
     chips.appendChild(chip);
   });
+  const oc=document.createElement('button');oc.className='disambig-chip';oc.textContent='Other';
+  oc.addEventListener('click',()=>{fillFoodNames();const b=document.getElementById('other-box');b.style.display='flex';document.getElementById('other-input').focus()});
+  chips.appendChild(oc);
   document.getElementById('disambig-card').classList.add('show');
 }
+function submitOther(){
+  const v=document.getElementById('other-input').value.trim();if(!v)return;
+  clarifyMode='other';clarifyText=v;document.getElementById('other-input').value='';hideDisambig();analyzeFood('It is '+v);
+}
+document.getElementById('other-go').addEventListener('click',submitOther);
+document.getElementById('other-input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitOther()}});
 function hideDisambig(){document.getElementById('disambig-card').classList.remove('show')}
 
 let focusTimer=null;
@@ -492,6 +526,7 @@ function startFocusAnim(){
 }
 function stopFocusAnim(){clearInterval(focusTimer)}
 function showNotFood(){
+  {const rb=document.getElementById('reason-box');rb.textContent=(currentResult&&currentResult.reason)?('Why: '+currentResult.reason):'';rb.classList.toggle('has',!!(currentResult&&currentResult.reason))}
   const rc=document.getElementById('result-card');rc.classList.add('nofood');
   document.getElementById('result-title').textContent='Not food';
   document.getElementById('result-confidence').textContent='';
@@ -525,6 +560,7 @@ function showResult(data){
     item.innerHTML='<div><div class="dish-name">'+(d.name)+'</div><div class="dish-portion">'+(d.portion_desc||d.portion_g+'g')+'</div></div><div class="dish-cal">'+Math.round(d.calories)+' <small style="font-size:10px;color:var(--fg3)">kcal</small></div>';
     list.appendChild(item);
   });
+  {const rb=document.getElementById('reason-box');rb.textContent=data.reason?('Why: '+data.reason):'';rb.classList.toggle('has',!!data.reason)}
   document.getElementById('result-card').classList.add('show');resetRatingUI();
 }
 function setBar(name,val,max,unit){document.getElementById('bar-'+name).style.width=Math.min((val||0)/max*100,100)+'%';document.getElementById('val-'+name).textContent=Math.round(val||0)+unit}
@@ -586,17 +622,27 @@ function makeThumb(b64,mime){return new Promise(res=>{const im=new Image();im.on
 async function recordScan(parsed,ctx){
   try{
     const image=await makeThumb(capturedImageBase64,capturedImageMimeType);
-    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,cuisine:parsed.cuisine||'',dishes:parsed.dishes||[],total:parsed.total||{},rating:null,notFood:!!parsed.not_food,image};
+    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,cuisine:parsed.cuisine||'',dishes:parsed.dishes||[],total:parsed.total||{},rating:null,notFood:!!parsed.not_food,reason:parsed.reason||'',actual:clarifyMode==='other'?clarifyText:'',note:'',image};
+    if(clarifyMode==='other')rec.rating='wrong';else if(clarifyMode==='option')rec.rating='partly';
     currentScanId=rec.id;await dbPut(rec);
+    if(rec.rating){applyRatingUI(rec.rating)}
   }catch(e){showToast('⚠️ Could not save scan record')}
 }
-function resetRatingUI(){document.querySelectorAll('#rate-row button').forEach(b=>b.classList.remove('on'));document.getElementById('log-btn').disabled=true}
+function resetRatingUI(){document.querySelectorAll('#rate-row button').forEach(b=>b.classList.remove('on'));document.getElementById('log-btn').disabled=true;const n=document.getElementById('rate-note');n.style.display='none';n.value=''}
+function applyRatingUI(r){
+  document.querySelectorAll('#rate-row button').forEach(b=>b.classList.toggle('on',b.dataset.r===r));
+  document.getElementById('log-btn').disabled=false;
+  const n=document.getElementById('rate-note');n.style.display=(r==='correct')?'none':'block';
+}
+document.getElementById('rate-note').addEventListener('change',async()=>{
+  if(!currentScanId)return;const rec=await dbGet(currentScanId);if(!rec)return;rec.note=document.getElementById('rate-note').value.trim();await dbPut(rec);showToast('Note saved');
+});
 async function setRating(id,r){
   const rec=await dbGet(id);if(!rec)return false;rec.rating=r;await dbPut(rec);return true;
 }
 document.querySelectorAll('#rate-row button').forEach(b=>b.addEventListener('click',async()=>{
   if(!currentScanId){showToast('⏳ Saving… try again');return}
-  if(await setRating(currentScanId,b.dataset.r)){resetRatingUI();b.classList.add('on');document.getElementById('log-btn').disabled=false;showToast('Saved for review')}
+  if(await setRating(currentScanId,b.dataset.r)){applyRatingUI(b.dataset.r);showToast('Saved for review')}
 }));
 const RLAB={correct:'Correct',partly:'Almost',wrong:'Wrong'};
 function pct(n,d){return d?Math.round(n*100/d)+'%':'–'}
@@ -618,6 +664,7 @@ async function renderReview(){
     const when=new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
     el.innerHTML='<img src="'+x.image+'" alt=""><div style="flex:1;min-width:0"><div class="rv-t"></div><div class="rv-m">'+when+' · '+(x.cuisine?x.cuisine+' · ':'')+(x.confidence||0)+'% sure<br>'+Math.round(t.calories||0)+' kcal · P '+Math.round(t.protein_g||0)+' · C '+Math.round(t.carbs_g||0)+' · F '+Math.round(t.fat_g||0)+'</div><div class="rate-row"></div></div>';
     el.querySelector('.rv-t').textContent=title;
+    {const extra=[];if(x.actual)extra.push('Actually: '+x.actual);if(x.note)extra.push('Note: '+x.note);if(extra.length){const nd=document.createElement('div');nd.className='rv-note';nd.textContent=extra.join(' · ');el.querySelector('.rv-m').after(nd)}}
     const row=el.querySelector('.rate-row');
     ['correct','partly','wrong'].forEach(r=>{
       const b=document.createElement('button');b.dataset.r=r;b.textContent=RLAB[r];if(x.rating===r)b.classList.add('on');
@@ -640,8 +687,8 @@ document.getElementById('export-csv-btn').addEventListener('click',async()=>{
   const all=(await dbAll()).sort((a,b)=>a.id-b.id);
   if(!all.length){showToast('No scans yet');return}
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const rows=[['id','time','model','rating','confidence','cuisine','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified'].join(',')];
-  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,x.cuisine||'',(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified].map(q).join(','))});
+  const rows=[['id','time','model','rating','confidence','cuisine','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified','actual','note','reason'].join(',')];
+  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,x.cuisine||'',(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified,x.actual||'',x.note||'',x.reason||''].map(q).join(','))});
   shareOrDownload('ntrack-scans-'+new Date().toISOString().slice(0,10)+'.csv',rows.join('\n'),'text/csv');
 });
 init();
