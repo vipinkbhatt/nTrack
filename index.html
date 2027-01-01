@@ -138,8 +138,9 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .rv-pill{display:inline-block;font-size:12px;font-weight:600;padding:4px 12px;border-radius:50px;background:var(--bg3);color:var(--fg2)}
 .rv-pill.correct{background:#dff5e6;color:#1e7a3c}.rv-pill.partly{background:#fdeed6;color:#a8610a}.rv-pill.wrong{background:#fbe1e1;color:#b3262b}
 .tabs{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--tb,57px));z-index:99;background:var(--bg);margin-left:calc(-1*max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1*max(16px,env(safe-area-inset-right,0px)));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));margin-bottom:12px;border-bottom:1px solid var(--border)}
-.sc-ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:flex;align-items:flex-end;justify-content:center}
-.sc-card{background:var(--bg);color:var(--fg);width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+.sc-ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:flex;align-items:flex-start;justify-content:center}
+.sc-xrow{position:sticky;top:0;display:flex;justify-content:flex-end;background:var(--bg);z-index:2;padding-bottom:6px}.sc-x{width:36px;height:36px;border-radius:50%;border:none;background:var(--bg3);color:var(--fg);display:flex;align-items:center;justify-content:center;padding:0}
+.sc-card{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);color:var(--fg);width:100%;max-width:520px;max-height:88vh;max-height:88dvh;overflow:auto;border-radius:0 0 20px 20px;padding:calc(8px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
 .sc-card img{width:100%;max-height:240px;object-fit:cover;border-radius:12px}
 .sc-card textarea{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:10px;padding:8px;font:inherit;background:var(--bg);color:var(--fg)}
 .sc-card .rate-row button{flex:1}
@@ -712,30 +713,34 @@ setTb();window.addEventListener('load',setTb);window.addEventListener('resize',s
 async function openScan(id){
   const x=await dbGet(id);if(!x)return;
   let rating=x.rating||null,editing=false;
+  const sy=window.scrollY,bs=document.body.style;bs.position='fixed';bs.top=(-sy)+'px';bs.width='100%';
+  const closeSc=()=>{ov.remove();bs.position='';bs.top='';bs.width='';window.scrollTo(0,sy)};
   const ov=document.createElement('div');ov.className='sc-ov';
   const card=document.createElement('div');card.className='sc-card';ov.appendChild(card);
   const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const render=()=>{
     const t=x.total||{},when=new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    card.innerHTML='<img src="'+x.image+'" alt=""><div class="rv-t" style="font-size:17px;margin-top:10px">'+esc((x.dishes||[]).map(d=>d.name).join(' + '))+'</div>'
+    card.innerHTML='<div class="sc-xrow"><button class="sc-x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><img src="'+x.image+'" alt=""><div class="rv-t" style="font-size:17px;margin-top:10px">'+esc((x.dishes||[]).map(d=>d.name).join(' + '))+'</div>'
     +'<div class="rv-m">'+when+' · '+esc(x.cuisine||'')+' · '+(x.reported?'Reported by you':(x.confidence||0)+'% sure')+'<br><b>'+Math.round(t.calories||0)+' kcal</b> · P '+Math.round(t.protein_g||0)+' · C '+Math.round(t.carbs_g||0)+' · F '+Math.round(t.fat_g||0)+' · Fibre '+Math.round(t.fibre_g||0)+'</div>'
     +(x.dishes||[]).map(d=>'<div class="rv-note">'+esc(d.name)+': '+(d.count>0?d.count+' '+esc(d.count_unit||'pcs')+' · ':'')+d.portion_g+' '+(d.unit||'g')+' · '+Math.round(d.calories)+' kcal</div>').join('')
     +(x.reason?'<div class="rv-note">Why: '+esc(x.reason)+'</div>':'')+(x.actual?'<div class="rv-note">Actually: '+esc(x.actual)+'</div>':'')
     +(x.edited_at?'<div class="rv-note">Rating edited: '+new Date(x.edited_at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</div>':'')
     +'<div class="rate-row" id="sc-rate" style="margin:10px 0"></div><textarea id="sc-note" rows="2" placeholder="Note" '+(editing?'':'disabled')+'>'+esc(x.note||'')+'</textarea>'
     +'<div class="rv-actions" id="sc-act"></div>';
+    card.querySelector('.sc-x').addEventListener('click',closeSc);
     const rr=card.querySelector('#sc-rate');
     ['correct','partly','wrong'].forEach(r=>{const b=document.createElement('button');b.dataset.r=r;b.textContent=RLAB[r];if(rating===r)b.classList.add('on');b.disabled=!editing;b.style.opacity=editing||rating===r?1:.5;b.addEventListener('click',()=>{rating=r;render()});rr.appendChild(b)});
     const act=card.querySelector('#sc-act');
     const mk=(txt,fn)=>{const b=document.createElement('button');b.className='btn-secondary';b.style.flex='1';b.textContent=txt;b.addEventListener('click',fn);act.appendChild(b)};
-    if(!editing){mk('Edit',()=>{editing=true;render()});mk('Close',()=>ov.remove())}
+    if(!editing){mk('Edit',()=>{editing=true;render()});mk('Close',()=>closeSc())}
     else{mk('Save',async()=>{const note=card.querySelector('#sc-note').value.trim();
       const fresh=await dbGet(id);if(!fresh)return;
       if((fresh.rating||null)!==rating||(fresh.note||'')!==note){fresh.rating=rating;fresh.note=note;fresh.edited_at=new Date().toISOString();await dbPut(fresh)}
-      ov.remove();showToast('Saved');renderReview()});
+      closeSc();showToast('Saved');renderReview()});
       mk('Cancel',()=>{rating=x.rating||null;editing=false;render()})}
   };
-  ov.addEventListener('click',e=>{if(e.target===ov)ov.remove()});
+  ov.addEventListener('touchmove',e=>{if(e.target===ov)e.preventDefault()},{passive:false});
+  ov.addEventListener('click',e=>{if(e.target===ov)closeSc()});
   render();document.body.appendChild(ov);
 }
 async function renderReview(){
