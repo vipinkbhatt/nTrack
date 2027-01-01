@@ -184,7 +184,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 @keyframes shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
 .scan-overlay{background:rgba(0,0,0,.14)!important;overflow:hidden}
 .scan-line{position:absolute;left:0;right:0;top:6%;height:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 22px 5px var(--accent);animation:sweep 1.7s ease-in-out infinite alternate}
-@keyframes sweep{from{top:6%}to{top:94%}}
+@keyframes sweep{from{top:6%}to{top:94%}}.qty-in{width:68px;box-sizing:border-box;border:1px solid var(--border);border-radius:8px;padding:3px 6px;font-size:13px;background:var(--bg);color:var(--fg);font-family:inherit}
+
 .reason-box{font-size:13px;line-height:1.45;color:var(--fg2);background:var(--bg3);border-radius:12px;padding:10px 12px;margin:4px 0 12px;display:none}
 .reason-box.has{display:block}
 .disambig-why{font-size:12px;color:var(--fg3);margin:-6px 0 12px;display:none}
@@ -281,7 +282,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <div class="disambig-q" id="disambig-question"></div>
     <div class="disambig-why" id="disambig-why"></div>
     <div class="disambig-chips" id="disambig-chips"></div>
-    <div class="other-box" id="other-box" style="display:none"><input type="text" id="other-input" list="food-names" placeholder="Type what it is" autocomplete="off" autocapitalize="words"><button class="btn btn-primary" id="other-go">Go</button></div>
+    <div class="other-box" id="other-box" style="display:none"><div style="flex:1;min-width:0"><input type="text" id="other-input" list="food-names" placeholder="Type what it is" autocomplete="off" autocapitalize="words"><input type="text" id="other-why" placeholder="Why? (optional)" maxlength="200" style="margin-top:8px"></div><button class="btn btn-primary" id="other-go">Go</button></div>
     <datalist id="food-names"></datalist>
   </div>
 
@@ -321,7 +322,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
       <button data-r="partly">Almost</button>
       <button data-r="wrong">Wrong</button>
     </div>
-    <input type="text" id="rate-note" class="note-input" placeholder="What was it actually, or what went wrong? (optional)" maxlength="200" style="display:none">
+    <textarea id="rate-note" class="note-input" rows="2" placeholder="Add details, optional: why you chose this, usual portion, what went wrong" maxlength="300"></textarea>
     <div class="log-btn-row">
       <button class="btn btn-primary" id="log-btn" disabled>✓ <span id="log-lbl">Log Meal</span></button>
       <button class="btn btn-secondary" id="discard-btn">✗ Discard</button>
@@ -444,7 +445,7 @@ function handleImageFile(e){
   reader.readAsDataURL(file);e.target.value='';
 }
 async function analyzeFood(overrideContext){
-  if(!overrideContext){clarifyMode=null;clarifyText=''}
+  if(!overrideContext){clarifyMode=null;clarifyText='';clarifyWhy='';journey={}}
   const key=getApiKey();
   if(!key){document.getElementById('api-setup').style.display='block';showToast('⚠️ Enter API key first');return}
   if(!capturedImageBase64){showToast('⚠️ Take a photo first');return}
@@ -458,7 +459,7 @@ async function analyzeFood(overrideContext){
 Response format:
 {"cuisine":"Indian","dishes":[{"name":"Toor Dal","portion_g":180,"portion_desc":"1 katori","calories":185,"protein_g":11,"carbs_g":28,"fat_g":4,"fibre_g":6}],"total":{"calories":450,"protein_g":18,"carbs_g":62,"fat_g":8,"fibre_g":9,"iron_mg":4.2,"calcium_mg":85,"vitamin_c_mg":12,"b12_mcg":0.4,"vitamin_d_mcg":0},"confidence":92,"disambiguation":null}
 
-Always include "reason": one or two short sentences on what you see and why you chose this. If ambiguous: "disambiguation":{"question":"Which dal?","why":"one short sentence on what made you unsure","options":["Toor Dal","Chana Dal","Masoor Dal"]}. For a small or nearly empty cup, include Espresso and Black Coffee among the options.
+Each dish needs "unit" ("g" or "ml", use ml for drinks and soups) for portion_g. If the user gives a name or quantity, trust it. Always include "reason": one or two short sentences on what you see and why you chose this. If ambiguous: "disambiguation":{"question":"Which dal?","why":"one short sentence on what made you unsure","options":["Toor Dal","Chana Dal","Masoor Dal"]}. For a small or nearly empty cup, include Espresso and Black Coffee among the options.
 If the image does not contain food or drink, respond ONLY with {"not_food":true}. Rules: Dish names must be the plain common name only, with no brackets, brand notes or commentary. Set "cuisine" to a short label such as Indian, Italian, American, Chinese, Mexican, Japanese or Mixed. Respond in English only (all names and descriptions in English, no Hindi or Devanagari). Use ICMR IFCT 2017 values for Indian food and USDA values for other food. Estimate portions visually. confidence 0-100. Valid JSON only.`;
   try{
     const resp=await fetch('https://api.anthropic.com/v1/messages',{
@@ -479,15 +480,15 @@ If the image does not contain food or drink, respond ONLY with {"not_food":true}
     document.getElementById('analyze-btn').disabled=false;
     hideStatus();
     if(parsed.not_food||!parsed.dishes||!parsed.dishes.length){currentResult={not_food:true};showNotFood();recordScan({not_food:true,dishes:[],total:{},confidence:0,cuisine:''},overrideContext);return}
-    if(parsed.disambiguation&&!overrideContext){showDisambig(parsed.disambiguation)}
-    else{currentResult=parsed;showResult(parsed);recordScan(parsed,overrideContext)}
+    if(parsed.disambiguation&&!overrideContext){journey={first_confidence:parsed.confidence==null?'':parsed.confidence,question:parsed.disambiguation.question||'',options:(parsed.disambiguation.options||[]).slice(),why:parsed.disambiguation.why||''};showDisambig(parsed.disambiguation)}
+    else{if(!overrideContext)journey={first_confidence:parsed.confidence==null?'':parsed.confidence,options:[],question:'',why:''};currentResult=parsed;showResult(parsed);recordScan(parsed,overrideContext)}
   }catch(e){
     document.getElementById('scanning-overlay').style.display='none';stopFocusAnim();
     document.getElementById('analyze-btn').disabled=false;
     showStatus('error','❌ '+(e.message||'Network error'));
   }
 }
-let clarifyMode=null,clarifyText='';
+let clarifyMode=null,clarifyText='',clarifyWhy='',journey={};
 const COMMON_FOODS=['Espresso','Black Coffee','Filter Coffee','Cappuccino','Latte','Americano','Cold Coffee','Masala Chai','Green Tea','Lemon Tea','Lassi','Buttermilk','Coconut Water','Fresh Juice','Roti','Paratha','Naan','Rice','Jeera Rice','Biryani','Dal Tadka','Dal Makhani','Rajma','Chole','Paneer Butter Masala','Palak Paneer','Aloo Gobi','Bhindi','Sambar','Idli','Dosa','Upma','Poha','Khichdi','Raita','Curd','Salad','Pasta','Pizza','Burger','Sandwich','Fries','Noodles','Fried Rice','Momos','Samosa','Pakora','Omelette','Boiled Egg','Oatmeal','Cornflakes','Banana','Apple','Mango','Cookie','Cake','Ice Cream','Gulab Jamun'];
 async function fillFoodNames(){
   const set=new Set(COMMON_FOODS);
@@ -511,7 +512,7 @@ function showDisambig(d){
 }
 function submitOther(){
   const v=document.getElementById('other-input').value.trim();if(!v)return;
-  clarifyMode='other';clarifyText=v;document.getElementById('other-input').value='';hideDisambig();analyzeFood('It is '+v);
+  const w=document.getElementById('other-why').value.trim();clarifyMode='other';clarifyText=v;clarifyWhy=w;document.getElementById('other-input').value='';document.getElementById('other-why').value='';hideDisambig();analyzeFood('It is '+v+(w?'. User says: '+w:''));
 }
 document.getElementById('other-go').addEventListener('click',submitOther);
 document.getElementById('other-input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submitOther()}});
@@ -525,6 +526,24 @@ function startFocusAnim(){
   move();clearInterval(focusTimer);focusTimer=setInterval(move,1000);
 }
 function stopFocusAnim(){clearInterval(focusTimer)}
+function applyQty(i,q){
+  const cr=currentResult;if(!cr||!cr._orig||!(q>0))return;
+  const od=cr._orig.dishes[i],d=cr.dishes[i];if(!od||!(od.portion_g>0))return;
+  const f=q/od.portion_g,M=['calories','protein_g','carbs_g','fat_g','fibre_g'];
+  M.forEach(k=>{if(od[k]!=null)d[k]=+(od[k]*f).toFixed(1)});
+  d.portion_g=q;
+  M.forEach(k=>{cr.total[k]=+cr.dishes.reduce((a,x)=>a+(x[k]||0),0).toFixed(1)});
+  const om=cr._orig.dishes.reduce((a,x)=>a+(x.portion_g||0),0),nm=cr.dishes.reduce((a,x)=>a+(x.portion_g||0),0),mf=om?nm/om:1,ot=cr._orig.total;
+  Object.keys(ot).forEach(k=>{if(M.indexOf(k)<0&&typeof ot[k]==='number')cr.total[k]=+(ot[k]*mf).toFixed(2)});
+  showResult(cr,true);persistEdits();
+}
+async function persistEdits(){
+  if(!currentScanId||!currentResult||!currentResult._orig)return;
+  const rec=await dbGet(currentScanId);if(!rec)return;
+  rec.dishes=currentResult.dishes;rec.total=currentResult.total;rec.model_dishes=currentResult._orig.dishes;rec.model_total=currentResult._orig.total;
+  rec.qty_changed=currentResult.dishes.some((d,i)=>{const o=currentResult._orig.dishes[i];return o&&o.portion_g!==d.portion_g});
+  await dbPut(rec);
+}
 function showNotFood(){
   {const rb=document.getElementById('reason-box');rb.textContent=(currentResult&&currentResult.reason)?('Why: '+currentResult.reason):'';rb.classList.toggle('has',!!(currentResult&&currentResult.reason))}
   const rc=document.getElementById('result-card');rc.classList.add('nofood');
@@ -534,15 +553,16 @@ function showNotFood(){
   document.getElementById('nofood-msg').textContent="This doesn't look like food. Scan a meal or snack instead.";
   rc.classList.add('show');resetRatingUI();
 }
-function showResult(data){
+function showResult(data,keep){
   document.getElementById('result-card').classList.remove('nofood');
+  if(!data._orig)data._orig=JSON.parse(JSON.stringify({dishes:data.dishes,total:data.total}));
   currentResult=data;const t=data.total;
   document.getElementById('result-title').textContent=data.dishes.map(d=>d.name).join(' + ');
   {const cz=data.cuisine||(data.dishes[0]&&data.dishes[0].cuisine)||'';const ce=document.getElementById('cuisine-tag');ce.textContent=cz;ce.style.display=cz?'inline-block':'none'}
   const conf=data.confidence||0;
   const confEl=document.getElementById('result-confidence');
-  confEl.textContent=conf+'% sure';
-  confEl.className='result-confidence '+(conf>=85?'high':conf>=65?'med':'');
+  if(clarifyMode){confEl.textContent='Reported by you';confEl.className='result-confidence high'}
+  else{confEl.textContent=conf+'% sure';confEl.className='result-confidence '+(conf>=85?'high':conf>=65?'med':'')}
   document.getElementById('cal-display').textContent=Math.round(t.calories);
   const circ=2*Math.PI*42;
   document.getElementById('cal-ring-arc').setAttribute('stroke-dashoffset',circ*(1-Math.min(t.calories/calGoal,1)));
@@ -557,11 +577,13 @@ function showResult(data){
   const list=document.getElementById('dish-list');list.innerHTML='';
   data.dishes.forEach(d=>{
     const item=document.createElement('div');item.className='dish-item';
-    item.innerHTML='<div><div class="dish-name">'+(d.name)+'</div><div class="dish-portion">'+(d.portion_desc||d.portion_g+'g')+'</div></div><div class="dish-cal">'+Math.round(d.calories)+' <small style="font-size:10px;color:var(--fg3)">kcal</small></div>';
+    const idx=data.dishes.indexOf(d),u=d.unit||'g';
+    item.innerHTML='<div><div class="dish-name">'+(d.name)+'</div><div class="dish-portion">'+(d.portion_g?'<input type="number" class="qty-in" inputmode="decimal" min="1" step="any" value="'+d.portion_g+'" data-i="'+idx+'"> '+u+(d.portion_desc&&d.portion_desc!==d.portion_g+u?' · '+d.portion_desc:''):(d.portion_desc||''))+'</div></div><div class="dish-cal">'+Math.round(d.calories)+' <small style="font-size:10px;color:var(--fg3)">kcal</small></div>';
     list.appendChild(item);
   });
+  list.querySelectorAll('.qty-in').forEach(inp=>inp.addEventListener('change',()=>applyQty(+inp.dataset.i,parseFloat(inp.value))));
   {const rb=document.getElementById('reason-box');rb.textContent=data.reason?('Why: '+data.reason):'';rb.classList.toggle('has',!!data.reason)}
-  document.getElementById('result-card').classList.add('show');resetRatingUI();
+  document.getElementById('result-card').classList.add('show');if(!keep)resetRatingUI();
 }
 function setBar(name,val,max,unit){document.getElementById('bar-'+name).style.width=Math.min((val||0)/max*100,100)+'%';document.getElementById('val-'+name).textContent=Math.round(val||0)+unit}
 function hideResult(){document.getElementById('result-card').classList.remove('show')}
@@ -622,18 +644,18 @@ function makeThumb(b64,mime){return new Promise(res=>{const im=new Image();im.on
 async function recordScan(parsed,ctx){
   try{
     const image=await makeThumb(capturedImageBase64,capturedImageMimeType);
-    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,cuisine:parsed.cuisine||'',dishes:parsed.dishes||[],total:parsed.total||{},rating:null,notFood:!!parsed.not_food,reason:parsed.reason||'',actual:clarifyMode==='other'?clarifyText:'',note:'',image};
+    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,cuisine:parsed.cuisine||'',dishes:parsed.dishes||[],total:parsed.total||{},rating:null,notFood:!!parsed.not_food,reason:parsed.reason||'',actual:clarifyMode==='other'?clarifyText:'',note:clarifyWhy||'',reported:!!clarifyMode,first_confidence:(journey.first_confidence==null?'':journey.first_confidence),options_given:journey.options||[],question:journey.question||'',unsure_why:journey.why||'',chosen_via:clarifyMode||'none',answer_in_options:clarifyMode==='option',model_dishes:(parsed._orig&&parsed._orig.dishes)||parsed.dishes||[],model_total:(parsed._orig&&parsed._orig.total)||parsed.total||{},qty_changed:false,image};
     if(clarifyMode==='other')rec.rating='wrong';else if(clarifyMode==='option')rec.rating='partly';
     currentScanId=rec.id;await dbPut(rec);
     if(rec.rating){applyRatingUI(rec.rating)}
+    if(rec.note)document.getElementById('rate-note').value=rec.note;
   }catch(e){showToast('⚠️ Could not save scan record')}
 }
-function resetRatingUI(){document.querySelectorAll('#rate-row button').forEach(b=>b.classList.remove('on'));document.getElementById('log-btn').disabled=true;const n=document.getElementById('rate-note');n.style.display='none';n.value=''}
+function resetRatingUI(){document.querySelectorAll('#rate-row button').forEach(b=>b.classList.remove('on'));document.getElementById('log-btn').disabled=true;const n=document.getElementById('rate-note');n.style.display='block';n.value=''}
 function applyRatingUI(r){
   document.querySelectorAll('#rate-row button').forEach(b=>b.classList.toggle('on',b.dataset.r===r));
   document.getElementById('log-btn').disabled=false;
-  const n=document.getElementById('rate-note');n.style.display=(r==='correct')?'none':'block';
-}
+  }
 document.getElementById('rate-note').addEventListener('change',async()=>{
   if(!currentScanId)return;const rec=await dbGet(currentScanId);if(!rec)return;rec.note=document.getElementById('rate-note').value.trim();await dbPut(rec);showToast('Note saved');
 });
@@ -662,7 +684,7 @@ async function renderReview(){
     const t=x.total||{},el=document.createElement('div');el.className='setup-card rv-item';
     const title=(x.dishes||[]).map(d=>d.name).join(' + ');
     const when=new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    el.innerHTML='<img src="'+x.image+'" alt=""><div style="flex:1;min-width:0"><div class="rv-t"></div><div class="rv-m">'+when+' · '+(x.cuisine?x.cuisine+' · ':'')+(x.confidence||0)+'% sure<br>'+Math.round(t.calories||0)+' kcal · P '+Math.round(t.protein_g||0)+' · C '+Math.round(t.carbs_g||0)+' · F '+Math.round(t.fat_g||0)+'</div><div class="rate-row"></div></div>';
+    el.innerHTML='<img src="'+x.image+'" alt=""><div style="flex:1;min-width:0"><div class="rv-t"></div><div class="rv-m">'+when+' · '+(x.cuisine?x.cuisine+' · ':'')+(x.reported?'Reported by you':(x.confidence||0)+'% sure')+'<br>'+Math.round(t.calories||0)+' kcal · P '+Math.round(t.protein_g||0)+' · C '+Math.round(t.carbs_g||0)+' · F '+Math.round(t.fat_g||0)+'</div><div class="rate-row"></div></div>';
     el.querySelector('.rv-t').textContent=title;
     {const extra=[];if(x.actual)extra.push('Actually: '+x.actual);if(x.note)extra.push('Note: '+x.note);if(extra.length){const nd=document.createElement('div');nd.className='rv-note';nd.textContent=extra.join(' · ');el.querySelector('.rv-m').after(nd)}}
     const row=el.querySelector('.rate-row');
@@ -687,8 +709,8 @@ document.getElementById('export-csv-btn').addEventListener('click',async()=>{
   const all=(await dbAll()).sort((a,b)=>a.id-b.id);
   if(!all.length){showToast('No scans yet');return}
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const rows=[['id','time','model','rating','confidence','cuisine','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified','actual','note','reason'].join(',')];
-  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,x.cuisine||'',(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified,x.actual||'',x.note||'',x.reason||''].map(q).join(','))});
+  const rows=[['id','time','model','rating','confidence','cuisine','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified','first_confidence','chosen_via','answer_in_options','options_given','reported_name','model_qty','final_qty','model_kcal','qty_changed','note','reason'].join(',')];
+  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,x.cuisine||'',(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified,x.first_confidence==null?'':x.first_confidence,x.chosen_via||'',x.answer_in_options?'yes':(x.chosen_via==='other'?'no':''),(x.options_given||[]).join(' | '),x.actual||'',(x.model_dishes||[]).map(d=>d.portion_g).join(' + '),(x.dishes||[]).map(d=>d.portion_g).join(' + '),(x.model_total||{}).calories==null?'':x.model_total.calories,x.qty_changed?'yes':'',x.note||'',x.reason||''].map(q).join(','))});
   shareOrDownload('ntrack-scans-'+new Date().toISOString().slice(0,10)+'.csv',rows.join('\n'),'text/csv');
 });
 init();
