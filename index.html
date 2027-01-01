@@ -386,7 +386,19 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     </div>
     <button class="btn btn-secondary" id="clear-log-btn" style="margin-top:16px">🗑️ Clear Today's Log</button>
   </div>
-  <div class="small" style="margin-top:16px;text-align:center;padding-bottom:8px">nTrack · Personal food scanner · v0.1<br>Data stays only on this device.</div>
+  <div class="setup-card" style="margin-top:16px">
+    <h2>☁ Cloud backup</h2>
+    <p id="cloud-status" class="small">Not connected.</p>
+    <div class="input-group"><label class="input-label">Project URL</label><input type="text" class="text-input" id="sb-url" placeholder="https://…supabase.co" autocapitalize="off" autocorrect="off"></div>
+    <div class="input-group"><label class="input-label">Publishable key</label><input type="password" class="text-input" id="sb-key" placeholder="sb_publishable_… or anon key"></div>
+    <div class="input-group"><label class="input-label">Email</label><input type="email" class="text-input" id="sb-email" autocapitalize="off"></div>
+    <div class="input-group"><label class="input-label">Password</label><input type="password" class="text-input" id="sb-pass"></div>
+    <button class="btn btn-primary" id="sb-signin">Connect &amp; sync</button>
+    <button class="btn btn-secondary" id="sb-sync" style="margin-top:10px">Sync now</button>
+    <button class="btn btn-secondary" id="sb-restore" style="margin-top:10px">Restore from cloud</button>
+    <button class="btn btn-secondary" id="sb-signout" style="margin-top:10px">Disconnect</button>
+  </div>
+  <div class="small" style="margin-top:16px;text-align:center;padding-bottom:8px">nTrack · Personal food scanner · v0.1<br>Data is saved on this device, and optionally backed up to your private cloud.</div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -637,7 +649,8 @@ function showToast(msg){const t=document.getElementById('toast');t.textContent=m
 /* ---------- Scan records + review ---------- */
 let currentScanId=null;
 function dbOpen(){return new Promise((res,rej)=>{const r=indexedDB.open('ntrack_db',1);r.onupgradeneeded=()=>r.result.createObjectStore('scans',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
-async function dbPut(rec){const db=await dbOpen();return new Promise((res,rej)=>{const tx=db.transaction('scans','readwrite');tx.objectStore('scans').put(rec);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
+async function dbPutRaw(rec){const db=await dbOpen();return new Promise((res,rej)=>{const tx=db.transaction('scans','readwrite');tx.objectStore('scans').put(rec);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
+async function dbPut(rec){await dbPutRaw(rec);cloudQueue(rec.id)}
 async function dbAll(){const db=await dbOpen();return new Promise((res,rej)=>{const q=db.transaction('scans').objectStore('scans').getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>rej(q.error)})}
 async function dbGet(id){const db=await dbOpen();return new Promise((res,rej)=>{const q=db.transaction('scans').objectStore('scans').get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
 function makeThumb(b64,mime){return new Promise(res=>{const im=new Image();im.onload=()=>{const m=900,k=Math.min(1,m/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.72))};im.onerror=()=>res('');im.src='data:'+mime+';base64,'+b64})}
@@ -713,6 +726,78 @@ document.getElementById('export-csv-btn').addEventListener('click',async()=>{
   all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,x.cuisine||'',(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified,x.first_confidence==null?'':x.first_confidence,x.chosen_via||'',x.answer_in_options?'yes':(x.chosen_via==='other'?'no':''),(x.options_given||[]).join(' | '),x.actual||'',(x.model_dishes||[]).map(d=>d.portion_g).join(' + '),(x.dishes||[]).map(d=>d.portion_g).join(' + '),(x.model_total||{}).calories==null?'':x.model_total.calories,x.qty_changed?'yes':'',x.note||'',x.reason||''].map(q).join(','))});
   shareOrDownload('ntrack-scans-'+new Date().toISOString().slice(0,10)+'.csv',rows.join('\n'),'text/csv');
 });
+/* ---------- Cloud backup (Supabase REST, no library) ---------- */
+function sbCfg(){return{url:(ls('ntrack_sb_url')||'').replace(/\/+$/,''),key:ls('ntrack_sb_key')||''}}
+function sbSess(){try{return JSON.parse(ls('ntrack_sb_session')||'null')}catch(e){return null}}
+function cloudSay(t){const e=document.getElementById('cloud-status');if(e)e.textContent=t}
+function pendingIds(){try{return JSON.parse(ls('ntrack_sb_pending')||'[]')}catch(e){return[]}}
+function setPending(a){lsSet('ntrack_sb_pending',JSON.stringify([...new Set(a)]))}
+async function sbToken(){
+  const c=sbCfg(),se=sbSess();if(!c.url||!c.key||!se)return null;
+  if(se.expires_at&&se.expires_at*1000-Date.now()>60000)return se.access_token;
+  const r=await fetch(c.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:c.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:se.refresh_token})});
+  if(!r.ok)return null;
+  const j=await r.json();lsSet('ntrack_sb_session',JSON.stringify({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600)}));return j.access_token;
+}
+async function cloudSignIn(){
+  const url=document.getElementById('sb-url').value.trim().replace(/\/+$/,'')||sbCfg().url;
+  const key=document.getElementById('sb-key').value.trim()||sbCfg().key;
+  const email=document.getElementById('sb-email').value.trim(),pass=document.getElementById('sb-pass').value;
+  if(!url||!key||!email||!pass){showToast('Fill URL, key, email and password');return}
+  cloudSay('Signing in…');
+  try{
+    const r=await fetch(url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({email,password:pass})});
+    const j=await r.json();
+    if(!r.ok){cloudSay('Sign-in failed: '+(j.error_description||j.msg||r.status));return}
+    lsSet('ntrack_sb_url',url);lsSet('ntrack_sb_key',key);lsSet('ntrack_sb_email',email);
+    lsSet('ntrack_sb_session',JSON.stringify({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600)}));
+    document.getElementById('sb-pass').value='';document.getElementById('sb-key').value='';document.getElementById('sb-url').value='';
+    try{setPending((await dbAll()).map(x=>x.id).concat(pendingIds()))}catch(e){}
+    await cloudFlush(true);
+  }catch(e){cloudSay('Network error: '+(e.message||e))}
+}
+function cloudQueue(id){if(!sbSess())return;setPending(pendingIds().concat([id]));cloudFlush(false)}
+let cloudBusy=false;
+async function cloudFlush(loud){
+  if(cloudBusy||!sbSess())return;cloudBusy=true;
+  try{
+    const tok=await sbToken();if(!tok){cloudSay('Signed out. Connect again.');return}
+    const c=sbCfg();let left=pendingIds(),done=0,fail=0;
+    for(const id of left.slice()){
+      const rec=await dbGet(id);if(!rec){left=left.filter(x=>x!==id);continue}
+      const r=await fetch(c.url+'/rest/v1/scans?on_conflict=id',{method:'POST',headers:{apikey:c.key,Authorization:'Bearer '+tok,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:rec.id,data:rec,rating:rec.rating||null,updated_at:new Date().toISOString()})});
+      if(r.ok){left=left.filter(x=>x!==id);done++}else{fail++;if(loud){try{cloudSay('Upload error '+r.status+': '+((await r.json()).message||''))}catch(e){}}}
+    }
+    setPending(left);
+    cloudSay(fail?('Synced '+done+', '+left.length+' pending'):('Cloud backup on'+(ls('ntrack_sb_email')?' ('+ls('ntrack_sb_email')+')':'')+'. All synced.'));
+    if(loud&&!fail)showToast('☁ Synced');
+  }catch(e){cloudSay('Offline. '+pendingIds().length+' pending.')}
+  finally{cloudBusy=false}
+}
+async function cloudRestore(){
+  const c=sbCfg();let tok;try{tok=await sbToken()}catch(e){}
+  if(!tok){showToast('Connect first');return}
+  cloudSay('Restoring…');let got=0,added=0,from=0;
+  try{
+    const local=new Set((await dbAll()).map(x=>x.id));
+    for(;;){
+      const r=await fetch(c.url+'/rest/v1/scans?select=id,data&order=id.asc',{headers:{apikey:c.key,Authorization:'Bearer '+tok,Range:from+'-'+(from+49),'Range-Unit':'items'}});
+      if(!r.ok){cloudSay('Restore error '+r.status);return}
+      const rows=await r.json();
+      for(const row of rows){got++;if(!local.has(row.id)){await dbPutRaw(row.data);added++}}
+      if(rows.length<50)break;from+=50;
+    }
+    cloudSay('Restored '+added+' new of '+got+' in cloud.');showToast('Restored '+added);renderReview();
+  }catch(e){cloudSay('Restore failed: '+(e.message||e))}
+}
+function cloudDisconnect(){['ntrack_sb_session','ntrack_sb_pending'].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});cloudSay('Disconnected. Local data kept.')}
+document.getElementById('sb-signin').addEventListener('click',cloudSignIn);
+document.getElementById('sb-sync').addEventListener('click',async()=>{try{setPending((await dbAll()).map(x=>x.id).concat(pendingIds()))}catch(e){}cloudFlush(true)});
+document.getElementById('sb-restore').addEventListener('click',cloudRestore);
+document.getElementById('sb-signout').addEventListener('click',cloudDisconnect);
+window.addEventListener('online',()=>cloudFlush(false));
+setTimeout(()=>{if(sbSess()){cloudSay('Cloud backup on'+(ls('ntrack_sb_email')?' ('+ls('ntrack_sb_email')+')':'')+'.');cloudFlush(false)}},800);
+
 init();
 </script>
 </body>
