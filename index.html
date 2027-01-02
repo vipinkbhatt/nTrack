@@ -151,6 +151,13 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .sc-bar{flex:none;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border);background:var(--bg)}
 .sc-dlg-bg{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:24px;z-index:5}
 .sc-dlg{background:var(--bg);border-radius:16px;padding:18px;width:100%;max-width:340px}
+.tagrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.tag-g{font-size:12px;color:var(--fg3);opacity:.85}
+.edit-pill{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--accent);background:transparent;border:1px solid var(--border);border-radius:50px;padding:4px 12px;font-family:inherit;cursor:pointer}
+.sc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.sc-grid label,.sc-lab{display:block;font-size:11px;color:var(--fg3)}
+.sc-grid .qty-in{width:100%;margin-top:3px;font-size:14px;padding:6px}
+.sc-lab{margin-top:10px}.sc-lab .sc-name{margin-top:3px}
 .rv-actions{display:flex;gap:8px;margin-top:10px}
 
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;overflow:visible}
@@ -304,8 +311,8 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 
   <div class="result-card" id="result-card">
     <div class="result-header">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0"><div class="result-title" id="result-title"></div>
-      <div class="cuisine-tag" id="cuisine-tag" style="display:none;margin:0"></div></div>
+      <div style="min-width:0;flex:1"><div class="result-title" id="result-title"></div>
+      <div class="tagrow"><div class="cuisine-tag" id="cuisine-tag" style="display:none;margin:0"></div><span class="tag-g" id="tag-g"></span><button class="edit-pill" id="edit-btn" style="display:none"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg> Edit</button></div></div>
       <div class="result-confidence" id="result-confidence"></div>
     </div>
     <div class="nofood-msg" id="nofood-msg"></div>
@@ -585,10 +592,10 @@ async function persistEdits(){
 }
 function showNotFood(){
   {const rb=document.getElementById('reason-box');rb.textContent=(currentResult&&currentResult.reason)?('Why: '+currentResult.reason):'';rb.classList.toggle('has',!!(currentResult&&currentResult.reason))}
-  const rc=document.getElementById('result-card');rc.classList.add('nofood');
+  const rc=document.getElementById('result-card');rc.classList.add('nofood');document.getElementById('edit-btn').style.display='none';document.getElementById('tag-g').textContent='';
   document.getElementById('result-title').textContent='Not food';
   document.getElementById('result-confidence').textContent='';
-  document.getElementById('cuisine-tag').style.display='none';
+  document.getElementById('cuisine-tag').style.display='none';document.getElementById('edit-btn').style.display='none';document.getElementById('tag-g').textContent='';
   document.getElementById('nofood-msg').textContent="This doesn't look like food. Scan a meal or snack instead.";
   rc.classList.add('show');resetRatingUI();
 }
@@ -598,6 +605,7 @@ function showResult(data,keep){
   currentResult=data;const t=data.total;
   document.getElementById('result-title').textContent=data.dishes.map(d=>d.name).join(' + ');
   {const cz=data.cuisine||(data.dishes[0]&&data.dishes[0].cuisine)||'';const ce=document.getElementById('cuisine-tag');ce.textContent=cz;ce.style.display=cz?'inline-block':'none'}
+  {const tg=document.getElementById('tag-g'),ds=data.dishes,tq=ds.reduce((a,d)=>a+(d.portion_g||0),0),tu=ds.every(d=>(d.unit||'g')==='ml')?'ml':'g';let tx='';if(tq>0){tx=ds.length>1?'Total '+Math.round(tq)+' '+tu:ds[0].portion_g+' '+tu+(ds[0].count>0?' · '+ds[0].count+' '+uLblTop(ds[0]):(ds[0].portion_desc&&ds[0].portion_desc!==ds[0].portion_g+tu?' · '+ds[0].portion_desc:''))}tg.textContent=tx;document.getElementById('edit-btn').style.display='inline-flex'}
   const conf=data.confidence||0;
   const confEl=document.getElementById('result-confidence');
   if(clarifyMode){confEl.textContent='Reported by you';confEl.className='result-confidence high'}
@@ -617,13 +625,9 @@ function showResult(data,keep){
   data.dishes.forEach(d=>{
     const item=document.createElement('div');item.className='dish-item';
     const idx=data.dishes.indexOf(d),u=d.unit||'g';
-    const cnt=d.count>0?'<input type="number" class="qty-in" inputmode="decimal" min="0.1" step="any" value="'+d.count+'" data-i="'+idx+'" data-k="count"> '+(d.count_unit||'pcs')+' · ':'';
-    item.innerHTML='<div><div class="dish-name">'+(d.name)+'</div><div class="dish-portion">'+(d.portion_g?cnt+'<input type="number" class="qty-in" inputmode="decimal" min="1" step="any" value="'+d.portion_g+'" data-i="'+idx+'" data-k="g"> '+u+(d.portion_desc&&d.portion_desc!==d.portion_g+u&&!(d.count>0)?' · '+d.portion_desc:''):(d.portion_desc||''))+'</div></div><div class="dish-cal">'+Math.round(d.calories)+' <small style="font-size:10px;color:var(--fg3)">kcal</small></div>';
+    item.innerHTML='<div><div class="dish-name">'+(d.name)+'</div><div class="dish-portion">'+(d.portion_g?(d.count>0?d.count+' '+uLblTop(d)+' · ':'')+d.portion_g+' '+u+(d.portion_desc&&d.portion_desc!==d.portion_g+u&&!(d.count>0)?' · '+d.portion_desc:''):(d.portion_desc||''))+'</div></div><div class="dish-cal">'+Math.round(d.calories)+' <small style="font-size:10px;color:var(--fg3)">kcal</small></div>';
     list.appendChild(item);
   });
-  list.querySelectorAll('.qty-in').forEach(inp=>inp.addEventListener('change',()=>{const i=+inp.dataset.i,v=parseFloat(inp.value);
-    if(inp.dataset.k==='count'){const od=currentResult&&currentResult._orig.dishes[i];if(od&&od.count>0&&v>0)applyQty(i,+(od.portion_g*v/od.count).toFixed(1),v)}
-    else applyQty(i,v)}));
   {const rb=document.getElementById('reason-box');rb.textContent=data.reason?('Why: '+data.reason):'';rb.classList.toggle('has',!!data.reason)}
   document.getElementById('result-card').classList.add('show');if(!keep)resetRatingUI();
 }
@@ -687,13 +691,14 @@ function makeThumb(b64,mime){return new Promise(res=>{const im=new Image();im.on
 async function recordScan(parsed,ctx){
   try{
     const image=await makeThumb(capturedImageBase64,capturedImageMimeType);
-    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,cuisine:parsed.cuisine||'',dishes:parsed.dishes||[],total:parsed.total||{},rating:null,notFood:!!parsed.not_food,reason:parsed.reason||'',actual:clarifyMode==='other'?clarifyText:'',note:clarifyWhy||'',reported:!!clarifyMode,first_confidence:(journey.first_confidence==null?'':journey.first_confidence),options_given:journey.options||[],question:journey.question||'',unsure_why:journey.why||'',chosen_via:clarifyMode||'none',answer_in_options:clarifyMode==='option',model_dishes:(parsed._orig&&parsed._orig.dishes)||parsed.dishes||[],model_total:(parsed._orig&&parsed._orig.total)||parsed.total||{},qty_changed:false,image};
+    const rec={id:Date.now(),ts:new Date().toISOString(),model:'claude-sonnet-5-5',clarified:ctx||'',confidence:parsed.confidence||0,cuisine:parsed.cuisine||'',dishes:parsed.dishes||[],total:parsed.total||{},rating:null,notFood:!!parsed.not_food,reason:parsed.reason||'',actual:clarifyMode==='other'?clarifyText:'',note:clarifyWhy||'',reported:!!clarifyMode,first_confidence:(journey.first_confidence==null?'':journey.first_confidence),options_given:journey.options||[],question:journey.question||'',unsure_why:journey.why||'',chosen_via:clarifyMode||'none',answer_in_options:clarifyMode==='option',model_dishes:(parsed._orig&&parsed._orig.dishes)||parsed.dishes||[],model_total:(parsed._orig&&parsed._orig.total)||parsed.total||{},qty_changed:false,model_cuisine:parsed.cuisine||'',image};
     if(clarifyMode==='other')rec.rating='wrong';else if(clarifyMode==='option')rec.rating='partly';
     currentScanId=rec.id;await dbPut(rec);
     if(rec.rating){applyRatingUI(rec.rating)}
     if(rec.note)document.getElementById('rate-note').value=rec.note;
   }catch(e){showToast('⚠️ Could not save scan record')}
 }
+document.getElementById('edit-btn').addEventListener('click',()=>{if(!currentScanId){showToast('Saving… try again');return}openScan(currentScanId,{startEditing:true,onSave:async f=>{currentResult.dishes=f.dishes;currentResult.total=f.total;currentResult.cuisine=f.cuisine;showResult(currentResult,true);if(f.rating)applyRatingUI(f.rating);document.getElementById('rate-note').value=f.note||''}})});
 function resetRatingUI(){qtyAuto=false;preQtyRating=null;document.querySelectorAll('#rate-row button').forEach(b=>b.classList.remove('on'));document.getElementById('log-btn').disabled=true;const n=document.getElementById('rate-note');n.style.display='block';n.value=''}
 function applyRatingUI(r){
   document.querySelectorAll('#rate-row button').forEach(b=>b.classList.toggle('on',b.dataset.r===r));
@@ -717,84 +722,112 @@ function statsHtml(list){
 }
 function setTb(){const t=document.querySelector('.topbar');if(t)document.documentElement.style.setProperty('--tb',t.offsetHeight+'px')}
 setTb();window.addEventListener('load',setTb);window.addEventListener('resize',setTb);
-async function openScan(id){
+function uLblTop(d){const u=d.count_unit||'pcs';return d.count===1?u.replace(/s$/,''):u}
+async function openScan(id,opts){
+  opts=opts||{};
   const x=await dbGet(id);if(!x)return;
-  const M=['calories','protein_g','carbs_g','fat_g','fibre_g'];
-  const base={dishes:JSON.parse(JSON.stringify(x.dishes||[])),total:JSON.parse(JSON.stringify(x.total||{}))};
-  const w={dishes:JSON.parse(JSON.stringify(base.dishes)),rating:x.rating||null,note:x.note||''};
-  let editing=false,confirming=false;
+  const M=['calories','protein_g','carbs_g','fat_g','fibre_g'],ML={calories:'kcal',protein_g:'Protein g',carbs_g:'Carbs g',fat_g:'Fat g',fibre_g:'Fibre g'};
+  const clone=o=>JSON.parse(JSON.stringify(o));
+  const base={dishes:clone(x.dishes||[]),total:clone(x.total||{})};
+  const model={dishes:x.model_dishes&&x.model_dishes.length?x.model_dishes:base.dishes,cuisine:x.model_cuisine||x.cuisine||''};
+  const w={dishes:clone(base.dishes),cuisine:x.cuisine||'',rating:x.rating||null,note:x.note||''};
+  let editing=false,confirming=false,manual=false,ref=clone(w.dishes);
   const sy=window.scrollY,bs=document.body.style;bs.position='fixed';bs.top=(-sy)+'px';bs.width='100%';
   const closeSc=()=>{ov.remove();bs.position='';bs.top='';bs.width='';window.scrollTo(0,sy)};
   const ov=document.createElement('div');ov.className='sc-ov';
   const card=document.createElement('div');card.className='sc-card';ov.appendChild(card);
   const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const fmt=ts=>new Date(ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  const uLbl=d=>{const u=d.count_unit||'pcs';return d.count===1?u.replace(/s$/,''):u};
+  const n1=v=>Math.round((+v||0)*10)/10;
   const totals=()=>{
-    const t={};M.forEach(k=>{t[k]=+w.dishes.reduce((a,d)=>a+(d[k]||0),0).toFixed(1)});
+    const t={};M.forEach(k=>{t[k]=+w.dishes.reduce((a,d)=>a+(+d[k]||0),0).toFixed(1)});
     const bm=base.dishes.reduce((a,d)=>a+(d.portion_g||0),0),nm=w.dishes.reduce((a,d)=>a+(d.portion_g||0),0),mf=bm?nm/bm:1;
     Object.keys(base.total).forEach(k=>{if(M.indexOf(k)<0&&typeof base.total[k]==='number')t[k]=+(base.total[k]*mf).toFixed(2)});
     return t;
   };
-  const dirty=()=>w.rating!==(x.rating||null)||w.note!==(x.note||'')||JSON.stringify(w.dishes)!==JSON.stringify(base.dishes);
-  const setQ=(i,q,cnt)=>{
-    const b=base.dishes[i],d=w.dishes[i];if(!(q>0)||!(b.portion_g>0))return;
-    const f=q/b.portion_g;M.forEach(k=>{if(b[k]!=null)d[k]=+(b[k]*f).toFixed(1)});
-    d.portion_g=q;if(b.count>0)d.count=cnt!=null?cnt:+(b.count*f).toFixed(1);
-  };
-  const refreshLive=i=>{
-    const d=w.dishes[i],t=totals();
-    const kc=card.querySelector('#kc'+i);if(kc)kc.textContent=Math.round(d.calories)+' kcal';
-    const c=card.querySelector('#sc-cnt'+i);if(c&&document.activeElement!==c)c.value=d.count;
-    const g=card.querySelector('#sc-g'+i);if(g&&document.activeElement!==g)g.value=d.portion_g;
-    const ul=card.querySelector('#sc-ul'+i);if(ul)ul.textContent=uLbl(d);
+  const diffs=()=>{const out=[];
+    if((w.cuisine||'').trim()!==(model.cuisine||''))out.push({f:'cuisine',from:model.cuisine||'',to:(w.cuisine||'').trim()});
+    w.dishes.forEach((d,i)=>{const o=model.dishes[i];if(!o)return;
+      if((d.name||'').trim()!==(o.name||''))out.push({f:'name',dish:o.name,from:o.name,to:(d.name||'').trim()});
+      ['portion_g','count'].concat(M).forEach(k=>{if(o[k]==null&&d[k]==null)return;if(Math.abs((+o[k]||0)-(+d[k]||0))>0.05)out.push({f:k,dish:o.name,from:o[k]==null?'':o[k],to:d[k]==null?'':d[k]})})});
+    return out};
+  const autoRating=()=>{if(manual)return;const df=diffs();
+    if(!df.length)w.rating=x.rating||null;
+    else if(x.rating==='wrong'||df.some(e=>e.f==='name'))w.rating='wrong';
+    else w.rating='partly'};
+  const dirty=()=>w.rating!==(x.rating||null)||w.note!==(x.note||'')||(w.cuisine||'')!==(x.cuisine||'')||JSON.stringify(w.dishes)!==JSON.stringify(base.dishes);
+  const setQ=(i,q,cnt)=>{const d=w.dishes[i],r=ref[i];if(!(q>0)||!(r.portion_g>0))return;const f=q/r.portion_g;
+    M.forEach(k=>{if(r[k]!=null)d[k]=+(r[k]*f).toFixed(1)});d.portion_g=q;if(r.count>0)d.count=cnt!=null?cnt:+(r.count*f).toFixed(2)};
+  const paintRating=()=>{card.querySelectorAll('#sc-rate button').forEach(b=>b.classList.toggle('on',b.dataset.r===w.rating))};
+  const refreshLive=()=>{
+    const t=totals(),ae=document.activeElement;
+    w.dishes.forEach((d,i)=>{
+      card.querySelectorAll('[data-i="'+i+'"]').forEach(inp=>{if(inp===ae||!inp.dataset.f&&!inp.dataset.k)return;
+        const v=inp.dataset.k==='g'?d.portion_g:inp.dataset.k==='count'?d.count:d[inp.dataset.f];if(v!=null)inp.value=v});
+      const ul=card.querySelector('#sc-ul'+i);if(ul)ul.textContent=uLblTop(d);
+      const pp=card.querySelector('#pp'+i);if(pp&&d.count>0)pp.textContent='≈ '+n1(d.portion_g/d.count)+' g each';
+    });
     card.querySelector('#sc-tot').innerHTML='<b>'+Math.round(t.calories)+' kcal</b> · P '+Math.round(t.protein_g)+' · C '+Math.round(t.carbs_g)+' · F '+Math.round(t.fat_g)+' · Fibre '+Math.round(t.fibre_g);
+    autoRating();paintRating();
   };
   const render=()=>{
-    const t=totals();
+    const t=totals(),df=(x.edits&&x.edits.length&&!editing)?x.edits:[];
     const dishes=w.dishes.map((d,i)=>{
-      const u=d.unit||'g',b=base.dishes[i]||{};
-      if(!editing)return '<div class="sc-dish"><div class="sc-dn">'+esc(d.name)+'</div><div class="rv-note">'+(d.count>0?d.count+' '+esc(uLbl(d))+' · ':'')+d.portion_g+' '+u+' · '+Math.round(d.calories)+' kcal</div></div>';
-      return '<div class="sc-dish"><input type="text" class="sc-name" data-i="'+i+'" value="'+esc(d.name)+'"><div class="sc-q">'
-        +(b.count>0?'<input type="number" class="qty-in" id="sc-cnt'+i+'" data-i="'+i+'" data-k="count" inputmode="decimal" step="any" min="0.1" value="'+d.count+'"> <span id="sc-ul'+i+'">'+esc(uLbl(d))+'</span> · ':'')
-        +'<input type="number" class="qty-in" id="sc-g'+i+'" data-i="'+i+'" data-k="g" inputmode="decimal" step="any" min="1" value="'+d.portion_g+'"> '+u+' · <b id="kc'+i+'">'+Math.round(d.calories)+' kcal</b></div></div>';
+      const u=d.unit||'g';
+      if(!editing)return '<div class="sc-dish"><div class="sc-dn">'+esc(d.name)+'</div><div class="rv-note" style="margin:3px 0 0">'+(d.count>0?d.count+' '+esc(uLblTop(d))+' · ':'')+d.portion_g+' '+u+(d.count>0?' (≈ '+n1(d.portion_g/d.count)+' g each)':'')+' · '+Math.round(d.calories)+' kcal</div><div class="rv-note" style="margin:2px 0 0">P '+n1(d.protein_g)+' · C '+n1(d.carbs_g)+' · F '+n1(d.fat_g)+' · Fibre '+n1(d.fibre_g)+'</div></div>';
+      return '<div class="sc-dish"><input type="text" class="sc-name" list="food-names" data-i="'+i+'" data-f="name" value="'+esc(d.name)+'"><div class="sc-q">'
+        +(d.count>0?'<input type="number" class="qty-in" id="sc-cnt'+i+'" data-i="'+i+'" data-k="count" inputmode="decimal" step="any" min="0.1" value="'+d.count+'"> <span id="sc-ul'+i+'">'+esc(uLblTop(d))+'</span> · ':'')
+        +'<input type="number" class="qty-in" id="sc-g'+i+'" data-i="'+i+'" data-k="g" inputmode="decimal" step="any" min="1" value="'+d.portion_g+'"> '+u+(d.count>0?' <span id="pp'+i+'" class="rv-note">≈ '+n1(d.portion_g/d.count)+' g each</span>':'')+'</div>'
+        +'<div class="sc-grid">'+M.map(k=>'<label>'+ML[k]+'<input type="number" class="qty-in sc-f" data-i="'+i+'" data-f="'+k+'" inputmode="decimal" step="any" min="0" value="'+(d[k]==null?0:d[k])+'"></label>').join('')+'</div></div>';
     }).join('');
     card.innerHTML='<div class="sc-xrow"><div class="sc-h">'+(editing?'Edit scan':'Scan details')+'</div><button class="sc-x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
       +'<div class="sc-body"><img src="'+x.image+'" alt="">'
-      +'<div class="rv-m" style="margin-top:10px">'+fmt(x.ts)+' · '+esc(x.cuisine||'')+' · '+(x.reported?'Reported by you':(x.confidence||0)+'% sure')+'</div>'
-      +dishes+'<div class="rv-m" id="sc-tot" style="margin:8px 0"><b>'+Math.round(t.calories)+' kcal</b> · P '+Math.round(t.protein_g)+' · C '+Math.round(t.carbs_g)+' · F '+Math.round(t.fat_g)+' · Fibre '+Math.round(t.fibre_g)+'</div>'
+      +'<div class="rv-m" style="margin-top:10px">'+fmt(x.ts)+' · '+(x.reported?'Reported by you':(x.confidence||0)+'% sure')+(editing?'':' · '+esc(w.cuisine||''))+'</div>'
+      +(editing?'<label class="sc-lab">Cuisine<input type="text" id="sc-cui" class="sc-name" list="sc-cuis" value="'+esc(w.cuisine)+'"></label><datalist id="sc-cuis"><option>Indian<option>Italian<option>American<option>Chinese<option>Mexican<option>Japanese<option>Packaged<option>Mixed</datalist>':'')
+      +dishes+'<div class="rv-m" id="sc-tot" style="margin:10px 0"><b>'+Math.round(t.calories)+' kcal</b> · P '+Math.round(t.protein_g)+' · C '+Math.round(t.carbs_g)+' · F '+Math.round(t.fat_g)+' · Fibre '+Math.round(t.fibre_g)+'</div>'
       +(x.reason?'<div class="rv-note">Why: '+esc(x.reason)+'</div>':'')+(x.actual?'<div class="rv-note">Actually: '+esc(x.actual)+'</div>':'')
+      +(df.length?'<div class="rv-note"><b>Your changes vs app’s guess</b><br>'+df.map(e=>esc((e.dish?e.dish+' · ':'')+e.f+': '+e.from+' → '+e.to)).join('<br>')+'</div>':'')
       +(x.edited_at?'<div class="rv-note">Last edited: '+fmt(x.edited_at)+'</div>':'')
       +'<div class="rate-row" id="sc-rate" style="margin:12px 0"></div><textarea id="sc-note" rows="3" placeholder="Note" '+(editing?'':'disabled')+'>'+esc(w.note)+'</textarea></div>'
       +'<div class="sc-bar" id="sc-act"></div>'
       +(confirming?'<div class="sc-dlg-bg"><div class="sc-dlg"><div style="font-weight:700;font-size:16px">Discard changes?</div><div class="rv-m" style="margin:6px 0 14px">Your edits are not saved. Closing will lose them.</div><div id="sc-dact" style="display:flex;gap:10px"></div></div></div>':'');
     const tryClose=()=>{if(editing&&dirty()){confirming=true;render()}else closeSc()};
     card.querySelector('.sc-x').addEventListener('click',tryClose);
-    card._tryClose=tryClose;
     const rr=card.querySelector('#sc-rate');
-    ['correct','partly','wrong'].forEach(r=>{const b=document.createElement('button');b.dataset.r=r;b.textContent=RLAB[r];if(w.rating===r)b.classList.add('on');b.disabled=!editing;b.style.opacity=editing||w.rating===r?1:.5;b.addEventListener('click',()=>{w.rating=r;render()});rr.appendChild(b)});
+    ['correct','partly','wrong'].forEach(r=>{const b=document.createElement('button');b.dataset.r=r;b.textContent=RLAB[r];if(w.rating===r)b.classList.add('on');b.disabled=!editing;b.style.opacity=editing||w.rating===r?1:.5;b.addEventListener('click',()=>{manual=true;w.rating=r;paintRating()});rr.appendChild(b)});
     const nt=card.querySelector('#sc-note');nt.addEventListener('input',()=>{w.note=nt.value});
-    card.querySelectorAll('.sc-name').forEach(inp=>inp.addEventListener('input',()=>{w.dishes[+inp.dataset.i].name=inp.value}));
-    card.querySelectorAll('.qty-in').forEach(inp=>inp.addEventListener('input',()=>{
-      const i=+inp.dataset.i,v=parseFloat(inp.value),b=base.dishes[i];if(!(v>0))return;
-      if(inp.dataset.k==='count'){if(b.count>0)setQ(i,+(b.portion_g*v/b.count).toFixed(1),v)}else setQ(i,v);
-      refreshLive(i)}));
+    const cu=card.querySelector('#sc-cui');if(cu)cu.addEventListener('input',()=>{w.cuisine=cu.value;refreshLive()});
+    card.querySelectorAll('input[data-i]').forEach(inp=>inp.addEventListener('input',()=>{
+      const i=+inp.dataset.i,d=w.dishes[i];
+      if(inp.dataset.f==='name'){d.name=inp.value;refreshLive();return}
+      const v=parseFloat(inp.value);if(!(v>=0))return;
+      if(inp.dataset.k==='count'){if(v>0&&ref[i].count>0)setQ(i,+(ref[i].portion_g*v/ref[i].count).toFixed(1),v)}
+      else if(inp.dataset.k==='g'){if(v>0)setQ(i,v)}
+      else d[inp.dataset.f]=v;
+      refreshLive()}));
     const act=card.querySelector('#sc-act');
     const mk=(par,txt,cls,fn)=>{const b=document.createElement('button');b.className='btn '+cls;b.style.flex='1';b.textContent=txt;b.addEventListener('click',fn);par.appendChild(b)};
     const save=async()=>{
       const fresh=await dbGet(id);if(!fresh)return;
-      if(!fresh.model_dishes){fresh.model_dishes=JSON.parse(JSON.stringify(base.dishes));fresh.model_total=JSON.parse(JSON.stringify(base.total))}
+      if(!fresh.model_dishes||!fresh.model_dishes.length){fresh.model_dishes=clone(base.dishes);fresh.model_total=clone(base.total)}
+      if(!fresh.model_cuisine)fresh.model_cuisine=model.cuisine;
       w.dishes.forEach(d=>{d.name=(d.name||'').trim()||'Unnamed'});
-      fresh.dishes=w.dishes;fresh.total=totals();fresh.rating=w.rating;fresh.note=w.note.trim();fresh.edited_at=new Date().toISOString();
-      fresh.qty_changed=fresh.dishes.some((d,i)=>{const o=(fresh.model_dishes||[])[i];return o&&o.portion_g!==d.portion_g});
-      await dbPut(fresh);closeSc();showToast('Saved');renderReview();
+      const df=diffs();
+      fresh.dishes=w.dishes;fresh.total=totals();fresh.cuisine=(w.cuisine||'').trim();fresh.rating=w.rating;fresh.note=w.note.trim();
+      fresh.edits=df;fresh.edited_at=new Date().toISOString();
+      fresh.qty_changed=df.some(e=>e.f==='portion_g'||e.f==='count');
+      await dbPut(fresh);closeSc();showToast('Saved');
+      if(opts.onSave)await opts.onSave(fresh);
+      renderReview();
     };
     if(!editing){mk(act,'Edit','btn-primary',()=>{editing=true;render()});mk(act,'Close','btn-secondary',closeSc)}
     else{mk(act,'Save','btn-primary',save);mk(act,'Cancel','btn-secondary',tryClose)}
     if(confirming){const da=card.querySelector('#sc-dact');
       mk(da,'Keep editing','btn-secondary',()=>{confirming=false;render()});mk(da,'Discard','btn-primary',closeSc)}
   };
+  card.addEventListener('focusin',e=>{const t=e.target;if(t.dataset&&(t.dataset.k==='g'||t.dataset.k==='count')){ref[+t.dataset.i]=clone(w.dishes[+t.dataset.i])}});
   ov.addEventListener('touchmove',e=>{if(e.target===ov)e.preventDefault()},{passive:false});
+  if(opts.startEditing)editing=true;
   render();document.body.appendChild(ov);
 }
 async function renderReview(){
@@ -832,8 +865,8 @@ document.getElementById('export-csv-btn').addEventListener('click',async()=>{
   const all=(await dbAll()).sort((a,b)=>a.id-b.id);
   if(!all.length){showToast('No scans yet');return}
   const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
-  const rows=[['id','time','model','rating','confidence','cuisine','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified','first_confidence','chosen_via','answer_in_options','options_given','reported_name','model_qty','final_qty','model_kcal','qty_changed','note','reason'].join(',')];
-  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,x.cuisine||'',(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified,x.first_confidence==null?'':x.first_confidence,x.chosen_via||'',x.answer_in_options?'yes':(x.chosen_via==='other'?'no':''),(x.options_given||[]).join(' | '),x.actual||'',(x.model_dishes||[]).map(d=>d.portion_g).join(' + '),(x.dishes||[]).map(d=>d.portion_g).join(' + '),(x.model_total||{}).calories==null?'':x.model_total.calories,x.qty_changed?'yes':'',x.note||'',x.reason||''].map(q).join(','))});
+  const rows=[['id','time','model','rating','confidence','cuisine','dishes','calories','protein_g','carbs_g','fat_g','fibre_g','clarified','first_confidence','chosen_via','answer_in_options','options_given','reported_name','model_qty','final_qty','model_kcal','qty_changed','note','reason','model_cuisine','edited_at','edits'].join(',')];
+  all.forEach(x=>{const t=x.total||{};rows.push([x.id,x.ts,x.model,x.rating||'',x.confidence,x.cuisine||'',(x.dishes||[]).map(d=>d.name+' ('+(d.portion_desc||d.portion_g+'g')+')').join(' + '),t.calories,t.protein_g,t.carbs_g,t.fat_g,t.fibre_g,x.clarified,x.first_confidence==null?'':x.first_confidence,x.chosen_via||'',x.answer_in_options?'yes':(x.chosen_via==='other'?'no':''),(x.options_given||[]).join(' | '),x.actual||'',(x.model_dishes||[]).map(d=>d.portion_g).join(' + '),(x.dishes||[]).map(d=>d.portion_g).join(' + '),(x.model_total||{}).calories==null?'':x.model_total.calories,x.qty_changed?'yes':'',x.note||'',x.reason||'',x.model_cuisine||'',x.edited_at||'',(x.edits||[]).map(e=>(e.dish?e.dish+' / ':'')+e.f+': '+e.from+' -> '+e.to).join(' | ')].map(q).join(','))});
   shareOrDownload('ntrack-scans-'+new Date().toISOString().slice(0,10)+'.csv',rows.join('\n'),'text/csv');
 });
 /* ---------- Cloud backup (Supabase REST, no library) ---------- */
