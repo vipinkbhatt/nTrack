@@ -430,12 +430,17 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <button class="btn btn-secondary" id="sb-restore" style="margin-top:10px">Restore from cloud</button>
     <button class="btn btn-secondary" id="sb-signout" style="margin-top:10px">Disconnect</button>
   </div>
-  <div class="small" style="margin-top:16px;text-align:center;padding-bottom:8px">nTrack · Personal food scanner · v0.1<br>Data is saved on this device, and optionally backed up to your private cloud.</div>
+  <div class="small" style="margin-top:16px;text-align:center;padding-bottom:8px">nTrack · Personal food scanner · <span id="app-ver">v17</span><br>Data is saved on this device, and optionally backed up to your private cloud.</div>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script>
+const APP_VERSION='17',APP_BUILT='2 Jan 2027, 13:55';
+async function checkUpdate(){try{const r=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/APP_VERSION\s*=\s*'(\d+)'/);if(!m||m[1]===APP_VERSION)return;const key='ntrack_upd_'+m[1];if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,'1');showToast('Updating to v'+m[1]+'…');setTimeout(()=>location.replace(location.pathname+'?v='+m[1]),900)}catch(e){}}
+window.addEventListener('load',()=>{const v=document.getElementById('app-ver');if(v)v.textContent='v'+APP_VERSION+' · updated '+APP_BUILT;checkUpdate()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+
 let capturedImageBase64=null,capturedImageMimeType='image/jpeg',currentResult=null,calGoal=2000;
 function ls(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
