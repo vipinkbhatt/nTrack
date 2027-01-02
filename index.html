@@ -158,7 +158,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .result-header{row-gap:0}
 .result-header .tag-g{grid-column:1/-1;grid-row:2;margin-top:2px;line-height:1.3}
 .result-header .tagrow{grid-column:1/-1;grid-row:3;margin-top:6px}
-.micro-line{font-size:12.5px;color:var(--fg2);line-height:1.6;margin-top:4px}.micro-line .nut{white-space:nowrap}.micro-line .dot{margin:0 2px 0 8px;opacity:.5}.micro-line .hi{color:var(--bad)}
+.micro-line{font-size:11px;word-spacing:-1.5px;color:var(--fg2);line-height:1.6;margin-top:4px}.micro-line .nut{white-space:nowrap}.micro-line .dot{margin:0 1px 0 3px;color:var(--fg);opacity:.75;font-weight:700}.micro-line .hi{color:var(--bad)}
 #micros-row{display:block}
 .tag-g{min-width:0}
 .tagrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -431,13 +431,13 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
     <button class="btn btn-secondary" id="sb-restore" style="margin-top:10px">Restore from cloud</button>
     <button class="btn btn-secondary" id="sb-signout" style="margin-top:10px">Disconnect</button>
   </div>
-  <div class="small" style="margin-top:16px;text-align:center;padding-bottom:8px">nTrack · Personal food scanner · <span id="app-ver">v18</span><br>Data is saved on this device, and optionally backed up to your private cloud.</div>
+  <div class="small" style="margin-top:16px;text-align:center;padding-bottom:8px">nTrack · Personal food scanner · <span id="app-ver">v19</span><br>Data is saved on this device, and optionally backed up to your private cloud.</div>
 </div>
 
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='18',APP_BUILT='2 Jan 2027, 14:10';
+const APP_VERSION='19',APP_BUILT='2 Jan 2027, 14:35';
 async function checkUpdate(){try{const r=await fetch(location.pathname+'?chk='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/APP_VERSION\s*=\s*'(\d+)'/);if(!m||m[1]===APP_VERSION)return;const key='ntrack_upd_'+m[1];if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,'1');showToast('Updating to v'+m[1]+'…');setTimeout(()=>location.replace(location.pathname+'?v='+m[1]),900)}catch(e){}}
 window.addEventListener('load',()=>{const v=document.getElementById('app-ver');if(v)v.textContent='v'+APP_VERSION+' · updated '+APP_BUILT;checkUpdate()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
